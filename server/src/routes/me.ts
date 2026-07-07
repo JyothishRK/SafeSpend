@@ -1,0 +1,109 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { env } from '../env.js'
+import { HttpError, ok } from '../lib/errors.js'
+import { hashPassword, verifyPassword } from '../lib/password.js'
+import { prisma } from '../lib/prisma.js'
+import { requireAuth } from '../middleware/auth.js'
+
+export const meRouter = Router()
+meRouter.use(requireAuth)
+
+meRouter.get('/', async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.userId },
+    include: { notificationSettings: true },
+  })
+  if (!user) throw new HttpError('NOT_FOUND', 'User not found')
+  const { passwordHash: _ph, notificationSettings, ...rest } = user
+  ok(res, { user: rest, notificationSettings })
+})
+
+meRouter.patch('/', async (req, res) => {
+  const input = z
+    .object({
+      name: z.string().trim().min(2).max(80).optional(),
+      avatarUrl: z.string().url().nullish(),
+      currency: z.string().length(3).optional(),
+      theme: z.enum(['system', 'light', 'dark']).optional(),
+    })
+    .parse(req.body)
+  const user = await prisma.user.update({ where: { id: req.userId }, data: input })
+  const { passwordHash: _ph, ...rest } = user
+  ok(res, { user: rest })
+})
+
+meRouter.patch('/password', async (req, res) => {
+  const input = z
+    .object({ currentPassword: z.string().min(1), newPassword: z.string().min(8).max(200) })
+    .parse(req.body)
+  const user = await prisma.user.findUnique({ where: { id: req.userId } })
+  if (!user || !verifyPassword(input.currentPassword, user.passwordHash)) {
+    throw new HttpError('UNAUTHORIZED', 'Current password is incorrect')
+  }
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: req.userId },
+      data: { passwordHash: hashPassword(input.newPassword) },
+    }),
+    prisma.refreshToken.updateMany({
+      where: { userId: req.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ])
+  res.status(204).end()
+})
+
+meRouter.get('/sessions', async (req, res) => {
+  const sessions = await prisma.session.findMany({
+    where: { userId: req.userId, revokedAt: null },
+    orderBy: { lastSeenAt: 'desc' },
+  })
+  ok(res, { sessions })
+})
+
+meRouter.delete('/sessions/:id', async (req, res) => {
+  await prisma.session.updateMany({
+    where: { id: req.params.id, userId: req.userId },
+    data: { revokedAt: new Date() },
+  })
+  res.status(204).end()
+})
+
+meRouter.put('/notifications', async (req, res) => {
+  const input = z
+    .object({
+      enabled: z.boolean(),
+      dailyReminder: z.boolean(),
+      morningDigest: z.boolean(),
+      threshold80: z.boolean(),
+      threshold90: z.boolean(),
+      threshold100: z.boolean(),
+      pushSubscription: z.unknown().optional(),
+    })
+    .parse(req.body)
+  const data = {
+    ...input,
+    pushSubscription: input.pushSubscription ? JSON.stringify(input.pushSubscription) : undefined,
+  }
+  const settings = await prisma.notificationSettings.upsert({
+    where: { userId: req.userId },
+    create: { ...data, userId: req.userId, pushSubscription: data.pushSubscription ?? null },
+    update: data,
+  })
+  ok(res, { notificationSettings: settings })
+})
+
+/** VAPID public key for Web Push subscription. */
+meRouter.get('/notifications/vapid-public-key', (_req, res) => {
+  if (!env.vapidPublicKey) {
+    res.status(503).json({ error: { code: 'NOT_CONFIGURED', message: 'Push notifications are not configured' } })
+    return
+  }
+  ok(res, { publicKey: env.vapidPublicKey })
+})
+
+meRouter.delete('/', async (req, res) => {
+  await prisma.user.delete({ where: { id: req.userId } }) // cascades everything
+  res.status(204).end()
+})

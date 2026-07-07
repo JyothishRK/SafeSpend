@@ -1,0 +1,116 @@
+import { Router } from 'express'
+import { z } from 'zod'
+import { HttpError, ok } from '../lib/errors.js'
+import { initialNextRun } from '../lib/recurring.js'
+import { prisma } from '../lib/prisma.js'
+import { requireAuth } from '../middleware/auth.js'
+
+const ruleBody = z.object({
+  amount: z.number().int().positive(),
+  title: z.string().trim().min(1).max(120),
+  note: z.string().max(500).nullish(),
+  categoryId: z.string().min(1),
+  paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
+  merchant: z.string().max(120).nullish(),
+  frequency: z.enum(['daily', 'weekly', 'monthly']),
+  interval: z.number().int().min(1).max(12).default(1),
+  dayOfWeek: z.number().int().min(0).max(6).optional(),
+  dayOfMonth: z.number().int().min(1).max(31).optional(),
+})
+
+async function assertCategory(userId: string, categoryId: string) {
+  const cat = await prisma.category.findUnique({
+    where: { userId_id: { userId, id: categoryId } },
+  })
+  if (!cat || cat.deletedAt) {
+    throw new HttpError('VALIDATION_ERROR', 'Category not found', [
+      { field: 'categoryId', message: 'Category not found' },
+    ])
+  }
+}
+
+export const recurringRouter = Router()
+recurringRouter.use(requireAuth)
+
+recurringRouter.get('/', async (req, res) => {
+  const rules = await prisma.recurringRule.findMany({
+    where: { userId: req.userId, deletedAt: null },
+    orderBy: { nextRunAt: 'asc' },
+  })
+  ok(res, { rules })
+})
+
+recurringRouter.post('/', async (req, res) => {
+  const input = ruleBody.parse(req.body)
+  await assertCategory(req.userId, input.categoryId)
+  const nextRunAt = initialNextRun(
+    input.frequency,
+    input.interval,
+    input.dayOfWeek,
+    input.dayOfMonth,
+  )
+  const rule = await prisma.recurringRule.create({
+    data: {
+      userId: req.userId,
+      ...input,
+      note: input.note ?? null,
+      merchant: input.merchant ?? null,
+      nextRunAt,
+    },
+  })
+  ok(res, { rule }, 201)
+})
+
+recurringRouter.put('/:id', async (req, res) => {
+  const input = ruleBody.partial().parse(req.body)
+  const existing = await prisma.recurringRule.findFirst({
+    where: { id: req.params.id, userId: req.userId, deletedAt: null },
+  })
+  if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
+  if (input.categoryId) await assertCategory(req.userId, input.categoryId)
+  const rule = await prisma.recurringRule.update({
+    where: { id: existing.id },
+    data: {
+      ...input,
+      note: input.note === undefined ? undefined : (input.note ?? null),
+      merchant: input.merchant === undefined ? undefined : (input.merchant ?? null),
+    },
+  })
+  ok(res, { rule })
+})
+
+recurringRouter.delete('/:id', async (req, res) => {
+  const existing = await prisma.recurringRule.findFirst({
+    where: { id: req.params.id, userId: req.userId, deletedAt: null },
+  })
+  if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
+  await prisma.recurringRule.update({
+    where: { id: existing.id },
+    data: { deletedAt: new Date(), active: false },
+  })
+  res.status(204).end()
+})
+
+recurringRouter.post('/:id/pause', async (req, res) => {
+  const existing = await prisma.recurringRule.findFirst({
+    where: { id: req.params.id, userId: req.userId, deletedAt: null },
+  })
+  if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
+  const rule = await prisma.recurringRule.update({
+    where: { id: existing.id },
+    data: { active: false },
+  })
+  ok(res, { rule })
+})
+
+recurringRouter.post('/:id/resume', async (req, res) => {
+  const existing = await prisma.recurringRule.findFirst({
+    where: { id: req.params.id, userId: req.userId, deletedAt: null },
+  })
+  if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
+  const rule = await prisma.recurringRule.update({
+    where: { id: existing.id },
+    data: { active: true },
+  })
+  ok(res, { rule })
+})

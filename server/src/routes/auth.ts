@@ -1,0 +1,265 @@
+import { Router, type Request, type Response } from 'express'
+import { z } from 'zod'
+import { env } from '../env.js'
+import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
+import { HttpError, ok } from '../lib/errors.js'
+import { hashPassword, verifyPassword } from '../lib/password.js'
+import { prisma } from '../lib/prisma.js'
+import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
+import { rateLimit } from '../middleware/rateLimit.js'
+
+const REFRESH_COOKIE = 'refresh_token'
+const COOKIE_PATH = '/api/v1/auth'
+
+const credentials = {
+  name: z.string().trim().min(2).max(80),
+  email: z.string().email().toLowerCase(),
+  password: z.string().min(8).max(200),
+}
+
+const registerSchema = z.object(credentials)
+const loginSchema = z.object({ email: credentials.email, password: z.string().min(1) })
+
+const snapshotSchema = z.object({
+  expenses: z.array(
+    z.object({
+      id: z.string().uuid(),
+      amount: z.number().int().positive(),
+      title: z.string().min(1),
+      note: z.string().optional(),
+      categoryId: z.string().min(1),
+      occurredAt: z.string().datetime(),
+      paymentMethod: z.string(),
+      merchant: z.string().optional(),
+      location: z.string().optional(),
+      isRecurring: z.boolean(),
+      createdAt: z.string().datetime(),
+      updatedAt: z.string().datetime(),
+    }),
+  ),
+  categories: z.array(
+    z.object({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      icon: z.string(),
+      color: z.string(),
+      isDefault: z.boolean(),
+      sortOrder: z.number(),
+    }),
+  ),
+  budgets: z.array(
+    z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.number().int().positive() }),
+  ),
+})
+
+function publicUser(u: { id: string; name: string; email: string }) {
+  return { id: u.id, name: u.name, email: u.email }
+}
+
+function setRefreshCookie(res: Response, token: string) {
+  res.cookie(REFRESH_COOKIE, token, {
+    httpOnly: true,
+    secure: env.isProd,
+    sameSite: 'lax',
+    path: COOKIE_PATH,
+    maxAge: env.refreshTokenTtlMs,
+  })
+}
+
+/** Create session row + refresh token family + access token, set cookie. */
+async function issueSession(
+  req: Request,
+  res: Response,
+  user: { id: string; email: string },
+  familyId?: string,
+) {
+  const { token, hash } = newOpaqueToken()
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hash,
+      familyId: familyId ?? crypto.randomUUID(),
+      expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
+    },
+  })
+  if (!familyId) {
+    await prisma.session.create({
+      data: {
+        userId: user.id,
+        ip: req.ip,
+        userAgent: req.headers['user-agent']?.slice(0, 255),
+        deviceName: req.headers['user-agent']?.split(/[/(]/)[0]?.trim().slice(0, 60),
+      },
+    })
+  }
+  setRefreshCookie(res, token)
+  return signAccessToken({ sub: user.id, email: user.email })
+}
+
+async function createUser(input: z.infer<typeof registerSchema>) {
+  const existing = await prisma.user.findUnique({ where: { email: input.email } })
+  if (existing) throw new HttpError('CONFLICT', 'An account with this email already exists')
+  return prisma.user.create({
+    data: {
+      name: input.name,
+      email: input.email,
+      passwordHash: hashPassword(input.password),
+      notificationSettings: { create: {} },
+    },
+  })
+}
+
+export const authRouter = Router()
+const authLimiter = rateLimit(5, 60_000)
+
+authRouter.post('/register', authLimiter, async (req, res) => {
+  const input = registerSchema.parse(req.body)
+  const user = await createUser(input)
+  await prisma.category.createMany({
+    data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })),
+  })
+  const accessToken = await issueSession(req, res, user)
+  ok(res, { user: publicUser(user), accessToken }, 201)
+})
+
+// Guest → account: same as register, but imports the device's local data.
+authRouter.post('/guest/upgrade', authLimiter, async (req, res) => {
+  const input = registerSchema.extend({ snapshot: snapshotSchema }).parse(req.body)
+  const user = await createUser(input)
+  const { snapshot } = input
+
+  const categories = snapshot.categories.length
+    ? snapshot.categories
+    : DEFAULT_CATEGORIES.map((c) => ({ ...c }))
+  const categoryIds = new Set(categories.map((c) => c.id))
+
+  const imported = await prisma.$transaction(async (tx) => {
+    await tx.category.createMany({ data: categories.map((c) => ({ ...c, userId: user.id })) })
+    const validExpenses = snapshot.expenses.filter((e) => categoryIds.has(e.categoryId))
+    await tx.expense.createMany({
+      data: validExpenses.map((e) => ({
+        ...e,
+        userId: user.id,
+        occurredAt: new Date(e.occurredAt),
+        createdAt: new Date(e.createdAt),
+        updatedAt: new Date(e.updatedAt),
+      })),
+    })
+    await tx.budget.createMany({
+      data: snapshot.budgets.map((b) => ({ ...b, userId: user.id })),
+    })
+    return {
+      expenses: validExpenses.length,
+      categories: categories.length,
+      budgets: snapshot.budgets.length,
+    }
+  })
+
+  const accessToken = await issueSession(req, res, user)
+  ok(res, { user: publicUser(user), accessToken, imported }, 201)
+})
+
+authRouter.post('/login', authLimiter, async (req, res) => {
+  const input = loginSchema.parse(req.body)
+  const user = await prisma.user.findUnique({ where: { email: input.email } })
+  if (!user || !verifyPassword(input.password, user.passwordHash)) {
+    throw new HttpError('UNAUTHORIZED', 'Incorrect email or password')
+  }
+  const accessToken = await issueSession(req, res, user)
+  ok(res, { user: publicUser(user), accessToken })
+})
+
+authRouter.post('/refresh', async (req, res) => {
+  const presented = req.cookies?.[REFRESH_COOKIE] as string | undefined
+  if (!presented) throw new HttpError('UNAUTHORIZED', 'No refresh token')
+
+  const row = await prisma.refreshToken.findUnique({
+    where: { tokenHash: sha256(presented) },
+    include: { user: true },
+  })
+  if (!row || row.expiresAt < new Date()) throw new HttpError('UNAUTHORIZED', 'Invalid refresh token')
+
+  // Reuse of a rotated/revoked token ⇒ theft signal: kill the whole family.
+  if (row.revokedAt || row.replacedBy) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    })
+    throw new HttpError('UNAUTHORIZED', 'Refresh token reuse detected — please log in again')
+  }
+
+  const { token, hash } = newOpaqueToken()
+  await prisma.$transaction([
+    prisma.refreshToken.create({
+      data: {
+        userId: row.userId,
+        tokenHash: hash,
+        familyId: row.familyId,
+        expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
+      },
+    }),
+    prisma.refreshToken.update({
+      where: { id: row.id },
+      data: { revokedAt: new Date(), replacedBy: hash },
+    }),
+  ])
+  setRefreshCookie(res, token)
+  ok(res, { accessToken: signAccessToken({ sub: row.userId, email: row.user.email }) })
+})
+
+authRouter.post('/logout', async (req, res) => {
+  const presented = req.cookies?.[REFRESH_COOKIE] as string | undefined
+  if (presented) {
+    const row = await prisma.refreshToken.findUnique({ where: { tokenHash: sha256(presented) } })
+    if (row) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      })
+    }
+  }
+  res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH })
+  res.status(204).end()
+})
+
+authRouter.post('/forgot-password', authLimiter, async (req, res) => {
+  const { email } = z.object({ email: credentials.email }).parse(req.body)
+  const user = await prisma.user.findUnique({ where: { email } })
+  if (user) {
+    const { token, hash } = newOpaqueToken()
+    await prisma.passwordResetToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hash,
+        expiresAt: new Date(Date.now() + env.resetTokenTtlMs),
+      },
+    })
+    // Dev mailer: log the link. Swap for a real email provider in production.
+    console.log(`[mail] Password reset for ${email}: ${env.appUrl}/reset-password?token=${token}`)
+  }
+  // Always 202 — no account enumeration
+  res.status(202).json({ data: { message: 'If that email is registered, a reset link was sent' } })
+})
+
+authRouter.post('/reset-password', authLimiter, async (req, res) => {
+  const { token, password } = z
+    .object({ token: z.string().min(10), password: credentials.password })
+    .parse(req.body)
+  const row = await prisma.passwordResetToken.findUnique({ where: { tokenHash: sha256(token) } })
+  if (!row || row.usedAt || row.expiresAt < new Date()) {
+    throw new HttpError('UNAUTHORIZED', 'This reset link is invalid or has expired')
+  }
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: row.userId },
+      data: { passwordHash: hashPassword(password) },
+    }),
+    prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+    // New password invalidates every existing login
+    prisma.refreshToken.updateMany({
+      where: { userId: row.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ])
+  res.status(204).end()
+})

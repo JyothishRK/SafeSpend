@@ -1,0 +1,45 @@
+import cookieParser from 'cookie-parser'
+import cors from 'cors'
+import express from 'express'
+import { env } from './env.js'
+import { errorHandler } from './middleware/errorHandler.js'
+import { authRouter } from './routes/auth.js'
+import { budgetRouter } from './routes/budget.js'
+import { categoriesRouter } from './routes/categories.js'
+import { expensesRouter } from './routes/expenses.js'
+import { exportRouter } from './routes/export.js'
+import { analyticsRouter, dashboardRouter } from './routes/insights.js'
+import { meRouter } from './routes/me.js'
+import { recurringRouter } from './routes/recurring.js'
+import { syncRouter } from './routes/sync.js'
+
+export function createApp() {
+  const app = express()
+  app.disable('x-powered-by')
+  app.use(cors({ origin: env.corsOrigin, credentials: true }))
+  app.use(express.json({ limit: '2mb' })) // guest-upgrade snapshots can be sizable
+  app.use(cookieParser())
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok', time: new Date().toISOString() })
+  })
+
+  const v1 = express.Router()
+  v1.use('/auth', authRouter)
+  v1.use('/me', meRouter)
+  v1.use('/expenses', expensesRouter)
+  v1.use('/categories', categoriesRouter)
+  v1.use('/budget', budgetRouter)
+  v1.use('/dashboard', dashboardRouter)
+  v1.use('/analytics', analyticsRouter)
+  v1.use('/sync', syncRouter)
+  v1.use('/export', exportRouter)
+  v1.use('/recurring', recurringRouter)
+  app.use('/api/v1', v1)
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } })
+  })
+  app.use(errorHandler)
+  return app
+}

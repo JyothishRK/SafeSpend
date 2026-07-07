@@ -1,0 +1,183 @@
+// SafeSpend backend schema — mirrors docs/02-BACKEND-DESIGN.md.
+// Dev uses SQLite (zero setup). For production PostgreSQL, change
+// provider to "postgresql", set DATABASE_URL, and run `prisma migrate`.
+// (Json → pushSubscription and enum types are kept as String for
+// cross-provider portability.)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String
+  name          String
+  avatarUrl     String?
+  currency      String   @default("INR")
+  theme         String   @default("system")
+  emailVerified Boolean  @default(false)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  expenses             Expense[]
+  categories           Category[]
+  budgets              Budget[]
+  refreshTokens        RefreshToken[]
+  sessions             Session[]
+  notificationSettings NotificationSettings?
+  passwordResets       PasswordResetToken[]
+  recurringRules       RecurringRule[]
+}
+
+// Composite PK (userId, id): category ids are client-generated and only
+// unique per user (every guest device seeds "cat-food" etc.), which keeps
+// offline-created data importable without id remapping.
+model Category {
+  id        String
+  userId    String
+  name      String
+  icon      String
+  color     String
+  isDefault Boolean   @default(false)
+  sortOrder Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, id])
+  @@index([userId, deletedAt])
+}
+
+// categoryId is intentionally NOT a DB-level FK: batch sync replays may
+// deliver an expense before its category; ownership + existence are
+// validated in the application layer instead.
+model Expense {
+  id            String    @id // client-generated UUID → offline-safe, idempotent creates
+  userId        String
+  categoryId    String
+  amount        Int // minor units (paise), > 0
+  title         String
+  note          String?
+  occurredAt    DateTime
+  paymentMethod String    @default("upi")
+  merchant      String?
+  location      String?
+  isRecurring     Boolean   @default(false)
+  recurringRuleId String?
+  createdAt       DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt // LWW conflict-resolution key
+  deletedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, occurredAt])
+  @@index([userId, categoryId, occurredAt])
+  @@index([userId, updatedAt])
+}
+
+model Budget {
+  userId    String
+  month     String // "2026-07"
+  amount    Int // minor units
+  carryOver Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, month])
+  @@index([userId, month])
+}
+
+model NotificationSettings {
+  userId           String   @id
+  enabled          Boolean  @default(true)
+  dailyReminder    Boolean  @default(true)
+  morningDigest    Boolean  @default(true)
+  threshold80      Boolean  @default(true)
+  threshold90      Boolean  @default(true)
+  threshold100     Boolean  @default(true)
+  pushSubscription String? // Web Push subscription JSON blob
+  alertMonth       String? // "2026-07" — threshold alerts sent for this month
+  alertThreshold   Int?    // highest threshold % notified (80, 90, 100)
+  lastMorningAt    DateTime?
+  lastReminderAt   DateTime?
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model RecurringRule {
+  id            String    @id @default(uuid())
+  userId        String
+  amount        Int
+  title         String
+  note          String?
+  categoryId    String
+  paymentMethod String    @default("upi")
+  merchant      String?
+  frequency     String // daily | weekly | monthly
+  interval      Int       @default(1)
+  dayOfWeek     Int? // 0=Sun … 6=Sat (weekly)
+  dayOfMonth    Int? // 1–31 (monthly)
+  nextRunAt     DateTime
+  lastRunAt     DateTime?
+  active        Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, active, nextRunAt])
+  @@index([userId, updatedAt])
+}
+
+model RefreshToken {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String    @unique // sha256 of the opaque token
+  familyId   String // rotation family → reuse detection
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  replacedBy String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, familyId])
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  userId     String
+  deviceName String?
+  ip         String?
+  userAgent  String?
+  lastSeenAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, lastSeenAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}

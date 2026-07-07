@@ -1,0 +1,110 @@
+/**
+ * Typed client for the REST API designed in docs/02-BACKEND-DESIGN.md.
+ * Every function throws ApiNotConfiguredError in local mode so callers can
+ * surface a friendly message instead of a network failure.
+ */
+import type { Budget, Category, Expense, NotificationPrefs, OutboxOp, RecurringRule, User } from '@/types'
+import { api, ApiNotConfiguredError, isApiEnabled } from './client'
+
+function requireApi() {
+  if (!isApiEnabled) throw new ApiNotConfiguredError()
+}
+
+interface AuthResponse {
+  user: User
+  accessToken: string
+}
+
+export const authApi = {
+  async register(input: { name: string; email: string; password: string }) {
+    requireApi()
+    const res = await api.post<{ data: AuthResponse }>('/auth/register', input)
+    return res.data.data
+  },
+  async login(input: { email: string; password: string }) {
+    requireApi()
+    const res = await api.post<{ data: AuthResponse }>('/auth/login', input)
+    return res.data.data
+  },
+  async logout() {
+    if (!isApiEnabled) return
+    await api.post('/auth/logout').catch(() => {})
+  },
+  async forgotPassword(email: string) {
+    requireApi()
+    await api.post('/auth/forgot-password', { email })
+  },
+  async resetPassword(token: string, password: string) {
+    requireApi()
+    await api.post('/auth/reset-password', { token, password })
+  },
+  /** Upgrades a guest to a full account, importing on-device data. */
+  async upgradeGuest(input: {
+    name: string
+    email: string
+    password: string
+    snapshot: { expenses: Expense[]; categories: Category[]; budgets: Budget[] }
+  }) {
+    requireApi()
+    const res = await api.post<{ data: AuthResponse }>('/auth/guest/upgrade', input)
+    return res.data.data
+  },
+}
+
+export const meApi = {
+  async update(patch: { name?: string; currency?: string; theme?: string }) {
+    requireApi()
+    await api.patch('/me', patch)
+  },
+  async updateNotifications(prefs: NotificationPrefs & { pushSubscription?: unknown }) {
+    requireApi()
+    await api.put('/me/notifications', prefs)
+  },
+}
+
+export const recurringApi = {
+  async create(input: Omit<RecurringRule, 'id' | 'nextRunAt' | 'lastRunAt' | 'active' | 'createdAt' | 'updatedAt'> & { interval?: number }) {
+    requireApi()
+    const res = await api.post<{ data: { rule: RecurringRule } }>('/recurring', input)
+    return res.data.data.rule
+  },
+}
+
+export type ExportFormat = 'csv' | 'xlsx' | 'pdf'
+
+export const exportApi = {
+  async download(format: ExportFormat = 'csv', range?: { from?: string; to?: string }) {
+    requireApi()
+    const res = await api.get('/export', {
+      params: { format, ...range },
+      responseType: 'blob',
+    })
+    return res.data as Blob
+  },
+}
+
+export const syncApi = {
+  /** Replay the offline outbox — creates are idempotent on client UUIDs. */
+  async pushBatch(operations: OutboxOp[]) {
+    requireApi()
+    const res = await api.post<{ data: { results: { opId: string; ok: boolean }[] } }>(
+      '/expenses/batch',
+      { operations },
+    )
+    return res.data.data.results
+  },
+  /** Delta pull: all rows (incl. soft-deleted) changed since `since`. */
+  async pull(since: string | null) {
+    requireApi()
+    const res = await api.get<{
+      data: {
+        expenses: (Expense & { deletedAt?: string })[]
+        categories: (Category & { deletedAt?: string })[]
+        budgets: Budget[]
+        recurringRules?: (RecurringRule & { deletedAt?: string })[]
+        serverTime: string
+      }
+    }>('/sync', { params: since ? { since } : {} })
+    return res.data.data
+  },
+}
