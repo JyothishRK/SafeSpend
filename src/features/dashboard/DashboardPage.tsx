@@ -3,9 +3,9 @@ import {
   CalendarClock,
   PiggyBank,
   Plus,
-  Receipt,
   Search,
   TrendingDown,
+  TrendingUp,
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -105,13 +105,16 @@ export default function DashboardPage() {
           {over ? "You've exceeded your monthly budget by" : 'You can safely spend'}
         </p>
         <p className="tnum mt-1 text-[40px] leading-none font-bold tracking-tight">
-          {over ? formatMoney(summary.overspent, currency) : formatMoney(summary.dailySafeSpend, currency)}
+          {over ? formatMoney(summary.overspent, currency) : formatMoney(summary.dailyLimit, currency)}
           {!over && <span className="text-[17px] font-semibold text-white/70"> /day</span>}
         </p>
         <p className="mt-2 text-[13px] text-white/80">
           {over
-            ? 'Daily allowance is 0 — try a few no-spend days to recover.'
+            ? 'Try a few no-spend days to recover.'
             : `${formatMoney(summary.remainingBudget, currency)} left · ${summary.remainingDays} ${summary.remainingDays === 1 ? 'day' : 'days'} to go`}
+        </p>
+        <p className="tnum mt-1 text-[13px] font-medium text-white/90">
+          Spent today {formatMoney(summary.spentToday, currency)} / {formatMoney(summary.dailyLimit, currency)}
         </p>
         <div className="mt-4">
           <Progress
@@ -131,7 +134,12 @@ export default function DashboardPage() {
 
       <section aria-label="Month overview" className="grid grid-cols-2 gap-3">
         <StatCard icon={Wallet} label="Monthly budget" value={formatMoney(summary.budget, currency)} />
-        <StatCard icon={Receipt} label="Spent today" value={formatMoney(summary.spentToday, currency)} />
+        <StatCard
+          icon={PiggyBank}
+          label="Savings"
+          value={formatMoney(summary.savings, currency)}
+          tone={summary.savings >= 0 ? 'positive' : 'negative'}
+        />
         <StatCard
           icon={CalendarClock}
           label="Days remaining"
@@ -146,10 +154,9 @@ export default function DashboardPage() {
           />
         ) : (
           <StatCard
-            icon={PiggyBank}
+            icon={TrendingUp}
             label="On pace to save"
             value={formatMoney(summary.projectedSavings, currency)}
-            tone="positive"
           />
         )}
       </section>
@@ -170,7 +177,7 @@ export default function DashboardPage() {
             description={
               over
                 ? 'A no-spend day is exactly what the budget needs.'
-                : `You have ${formatMoney(summary.dailySafeSpend, currency)} to spend — log it when you do.`
+                : `Your daily limit is ${formatMoney(summary.dailyLimit, currency)} — log expenses as you go.`
             }
             action={
               <Button onClick={() => openExpenseSheet()}>

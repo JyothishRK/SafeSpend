@@ -27,8 +27,8 @@ export default function WelcomePage() {
           </span>
         </h1>
         <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
-          Set a monthly budget once. SafeSpend turns it into a simple daily allowance that updates
-          with every expense.
+          Set a monthly budget once. SafeSpend turns it into a fixed daily limit — stay under it
+          and watch your savings grow, day after day.
         </p>
         <ul className="mt-8 space-y-4">
           {points.map((p, i) => (

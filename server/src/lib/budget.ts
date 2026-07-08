@@ -22,7 +22,10 @@ export interface BudgetSummary {
   spentToday: number
   remainingBudget: number
   remainingDays: number
-  dailySafeSpend: number
+  /** budget ÷ days in month — static for the whole month */
+  dailyLimit: number
+  /** net Σ (dailyLimit − spentThatDay) over completed days; can be negative */
+  savings: number
   utilization: number
   projectedSpend: number
   status: 'no-budget' | 'under' | 'warning' | 'over'
@@ -37,7 +40,8 @@ export function budgetSummary(
   const b = budget ?? 0
   const remainingBudget = b - spentMonth
   const remainingDays = daysInMonth(now) - now.getDate() + 1
-  const dailySafeSpend = Math.max(0, Math.floor(remainingBudget / remainingDays))
+  const dailyLimit = b > 0 ? Math.floor(b / daysInMonth(now)) : 0
+  const savings = dailyLimit * (now.getDate() - 1) - (spentMonth - spentToday)
   const utilization = b > 0 ? spentMonth / b : 0
   const projectedSpend = Math.round((spentMonth / now.getDate()) * daysInMonth(now))
 
@@ -53,7 +57,8 @@ export function budgetSummary(
     spentToday,
     remainingBudget,
     remainingDays,
-    dailySafeSpend,
+    dailyLimit,
+    savings,
     utilization,
     projectedSpend,
     status,

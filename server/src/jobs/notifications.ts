@@ -40,8 +40,8 @@ async function sendMorningDigests() {
 
     const body =
       summary.status === 'over'
-        ? `You're over budget by ${formatInr(-summary.remainingBudget)}. Safe spend today: ${formatInr(0)}`
-        : `You can safely spend ${formatInr(summary.dailySafeSpend)} today.`
+        ? `You're over budget by ${formatInr(-summary.remainingBudget)}. Time for a no-spend day.`
+        : `Your daily limit is ${formatInr(summary.dailyLimit)}. Savings so far: ${formatInr(summary.savings)}.`
 
     const sent = await sendPush(settings.pushSubscription, {
       title: 'Good morning — SafeSpend',

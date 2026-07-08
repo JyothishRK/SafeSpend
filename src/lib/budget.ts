@@ -10,8 +10,17 @@ export interface BudgetSummary {
   spentToday: number
   remainingBudget: number
   remainingDays: number
-  /** The headline number: what can safely be spent today. Clamped ≥ 0. */
-  dailySafeSpend: number
+  /**
+   * The headline number: budget ÷ days in month. Static for the whole
+   * month — it does NOT move as expenses are added.
+   */
+  dailyLimit: number
+  /**
+   * Net savings accrued from completed days: Σ (dailyLimit − spentThatDay)
+   * for every day before today. Surplus days add, overspent days deduct —
+   * can go negative. Today joins the sum only once it's over.
+   */
+  savings: number
   /** 0..1+ share of budget consumed */
   utilization: number
   /** spentSoFar / elapsedDays × daysInMonth */
@@ -25,7 +34,7 @@ export interface BudgetSummary {
 
 /**
  * The one implementation of the product's core math. Pure — every screen
- * derives from this so the Daily Safe Spend is always consistent.
+ * derives from this so the daily limit and savings are always consistent.
  */
 export function getBudgetSummary(
   expenses: Expense[],
@@ -41,9 +50,13 @@ export function getBudgetSummary(
   const b = budget ?? 0
   const remainingBudget = b - spentMonth
   const remainingDays = remainingDaysInMonth(now)
-  const dailySafeSpend = Math.max(0, Math.floor(remainingBudget / remainingDays))
-  const utilization = b > 0 ? spentMonth / b : 0
+  const dailyLimit = b > 0 ? Math.floor(b / getDaysInMonth(now)) : 0
 
+  const completedDays = now.getDate() - 1
+  const spentCompletedDays = spentMonth - spentToday
+  const savings = dailyLimit * completedDays - spentCompletedDays
+
+  const utilization = b > 0 ? spentMonth / b : 0
   const elapsedDays = now.getDate()
   const projectedSpend =
     elapsedDays > 0 ? Math.round((spentMonth / elapsedDays) * getDaysInMonth(now)) : 0
@@ -59,7 +72,8 @@ export function getBudgetSummary(
     spentToday,
     remainingBudget,
     remainingDays,
-    dailySafeSpend,
+    dailyLimit,
+    savings,
     utilization,
     projectedSpend,
     projectedSavings: Math.max(0, b - projectedSpend),

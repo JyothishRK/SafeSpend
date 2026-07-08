@@ -186,7 +186,7 @@ export default function AnalyticsPage() {
             </p>
             <p className="text-[12px] text-muted-foreground">
               {overPace
-                ? `${formatMoney(summary.projectedSpend - summary.budget, currency)} over budget at the current pace — aim for ${formatMoney(summary.dailySafeSpend, currency)}/day.`
+                ? `${formatMoney(summary.projectedSpend - summary.budget, currency)} over budget at the current pace — keep days under ${formatMoney(summary.dailyLimit, currency)} to recover.`
                 : `On pace to finish ${formatMoney(summary.budget - summary.projectedSpend, currency)} under budget. Keep it up!`}
             </p>
           </div>

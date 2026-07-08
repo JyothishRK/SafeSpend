@@ -5,11 +5,13 @@ An offline-first, mobile-first PWA that answers one question every day:
 > **"How much money can I still spend today without exceeding my monthly budget?"**
 
 ```
-Daily Safe Spend = (monthly budget − spent this month) / days left in month
+Daily Limit = monthly budget / days in month        (static all month)
+Savings     = Σ (Daily Limit − spent that day)      (completed days; net, can go negative)
 ```
 
-That number lives in the hero of every screen and updates the instant an
-expense changes.
+The daily limit is deliberately **static** — it doesn't shift as you spend.
+Finish a day under the limit and the surplus lands in Savings; overspend a day
+and the excess is deducted from Savings (negative savings shows in red).
 
 ## Run it
 

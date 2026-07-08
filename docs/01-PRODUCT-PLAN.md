@@ -3,17 +3,21 @@
 > **North star:** every screen answers, or leads back to, one question:
 > **"How much can I still spend today without blowing my monthly budget?"**
 
-That number is the **Daily Safe Spend (DSS)**:
+That number is the **Daily Limit** — deliberately *static* so the target never
+moves mid-day (revised 2026-07-08; the original dynamic remaining/days model
+was replaced to keep the mental model simple):
 
 ```
-remainingBudget = monthlyBudget − spentThisMonth
-remainingDays   = daysInMonth − today + 1        // today counts
-dailySafeSpend  = max(0, remainingBudget / remainingDays)
+dailyLimit = monthlyBudget / daysInMonth          // same number all month
+savings    = Σ over completed days (dailyLimit − spentThatDay)
+             // net: surplus days add, overspent days deduct; can go negative
+             // today joins the sum only once it's over
 ```
 
-DSS is rendered in the app header/hero on every primary screen. When
-`remainingBudget < 0` the hero flips to an "over budget by ₹X" warning state and
-DSS clamps to 0.
+Savings is spendable — it's a running buffer, not locked away. The hero shows
+the static daily limit plus `spent today X / dailyLimit`; a Savings stat card
+(green when ≥ 0, red when negative) replaces the old Spent-today card. When
+`remainingBudget < 0` the hero flips to an "over budget by ₹X" warning state.
 
 ---
 
