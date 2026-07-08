@@ -91,9 +91,9 @@ export default function DashboardPage() {
         </Link>
       </header>
 
-      {/* Budget hero — the product's headline number */}
+      {/* Budget hero — today's spending against the static daily limit */}
       <section
-        aria-label="Daily safe spend"
+        aria-label="Today's spending"
         className={cn(
           'rounded-card p-5 text-white shadow-soft',
           over
@@ -102,19 +102,21 @@ export default function DashboardPage() {
         )}
       >
         <p className="text-[13px] font-medium text-white/80">
-          {over ? "You've exceeded your monthly budget by" : 'You can safely spend'}
+          {over ? "You've exceeded your monthly budget by" : 'Spent today'}
         </p>
         <p className="tnum mt-1 text-[40px] leading-none font-bold tracking-tight">
-          {over ? formatMoney(summary.overspent, currency) : formatMoney(summary.dailyLimit, currency)}
-          {!over && <span className="text-[17px] font-semibold text-white/70"> /day</span>}
+          {over ? formatMoney(summary.overspent, currency) : formatMoney(summary.spentToday, currency)}
+          {!over && (
+            <span className="text-[17px] font-semibold text-white/70">
+              {' '}
+              / {formatMoney(summary.dailyLimit, currency)}
+            </span>
+          )}
         </p>
         <p className="mt-2 text-[13px] text-white/80">
           {over
             ? 'Try a few no-spend days to recover.'
             : `${formatMoney(summary.remainingBudget, currency)} left · ${summary.remainingDays} ${summary.remainingDays === 1 ? 'day' : 'days'} to go`}
-        </p>
-        <p className="tnum mt-1 text-[13px] font-medium text-white/90">
-          Spent today {formatMoney(summary.spentToday, currency)} / {formatMoney(summary.dailyLimit, currency)}
         </p>
         <div className="mt-4">
           <Progress

@@ -14,10 +14,12 @@ savings    = Σ over completed days (dailyLimit − spentThatDay)
              // today joins the sum only once it's over
 ```
 
-Savings is spendable — it's a running buffer, not locked away. The hero shows
-the static daily limit plus `spent today X / dailyLimit`; a Savings stat card
-(green when ≥ 0, red when negative) replaces the old Spent-today card. When
-`remainingBudget < 0` the hero flips to an "over budget by ₹X" warning state.
+Savings is spendable — it's a running buffer, not locked away. The hero's
+headline is `spent today ₹X / dailyLimit` (limit as the small suffix), with the
+remaining-budget · days-to-go line and the monthly progress bar beneath; a
+Savings stat card (green when ≥ 0, red when negative) replaces the old
+Spent-today card. When `remainingBudget < 0` the hero flips to an "over budget
+by ₹X" warning state.
 
 ---
 
