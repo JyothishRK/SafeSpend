@@ -9,7 +9,7 @@ import { Select } from '@/components/ui/select'
 import { PAYMENT_METHODS } from '@/constants/payments'
 import { ExpenseCard } from '@/features/expenses/ExpenseCard'
 import { cn } from '@/lib/cn'
-import { friendlyDay } from '@/lib/dates'
+import { friendlyDay, localDayKey } from '@/lib/dates'
 import { formatMoney, toMinor } from '@/lib/money'
 import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -45,8 +45,8 @@ export default function SearchPage() {
           return false
         if (categoryId && e.categoryId !== categoryId) return false
         if (paymentMethod && e.paymentMethod !== paymentMethod) return false
-        if (from && e.occurredAt.slice(0, 10) < from) return false
-        if (to && e.occurredAt.slice(0, 10) > to) return false
+        if (from && localDayKey(e.occurredAt) < from) return false
+        if (to && localDayKey(e.occurredAt) > to) return false
         if (minAmount && e.amount < toMinor(minAmount)) return false
         if (maxAmount && e.amount > toMinor(maxAmount)) return false
         return true

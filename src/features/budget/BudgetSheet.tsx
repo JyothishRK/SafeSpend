@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
-import { monthKey, monthLabel } from '@/lib/dates'
+import { localMonthKey, monthKey, monthLabel } from '@/lib/dates'
 import { currencySymbol, formatMoney, toMajorString, toMinor } from '@/lib/money'
 import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -39,7 +39,7 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
     .slice(0, 12)
     .map((b) => {
       const spent = expenses
-        .filter((e) => e.occurredAt.slice(0, 7) === b.month)
+        .filter((e) => localMonthKey(e.occurredAt) === b.month)
         .reduce((s, e) => s + e.amount, 0)
       return { ...b, spent, delta: b.amount - spent }
     })

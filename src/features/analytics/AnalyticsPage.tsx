@@ -34,7 +34,7 @@ import { Segmented } from '@/components/ui/segmented'
 import { CATEGORY_COLORS } from '@/constants/colors'
 import { getBudgetSummary } from '@/lib/budget'
 import { cn } from '@/lib/cn'
-import { monthKey } from '@/lib/dates'
+import { localDayKey, localMonthKey, monthKey } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
 import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -71,14 +71,14 @@ export default function AnalyticsPage() {
   const budget = budgets[refMonth]?.amount
 
   const data = useMemo(() => {
-    const monthExpenses = expenses.filter((e) => e.occurredAt.slice(0, 7) === refMonth)
+    const monthExpenses = expenses.filter((e) => localMonthKey(e.occurredAt) === refMonth)
     const spent = monthExpenses.reduce((s, e) => s + e.amount, 0)
 
     // Daily bars for the reference month
     const days = eachDayOfInterval({ start: startOfMonth(refDate), end: endOfMonth(refDate) })
     const byDay = new Map<string, number>()
     for (const e of monthExpenses) {
-      const k = e.occurredAt.slice(0, 10)
+      const k = localDayKey(e.occurredAt)
       byDay.set(k, (byDay.get(k) ?? 0) + e.amount)
     }
     const daily = days.map((d) => ({
@@ -109,7 +109,7 @@ export default function AnalyticsPage() {
       const m = subMonths(now, 5 - idx)
       const key = monthKey(m)
       const total = expenses
-        .filter((e) => e.occurredAt.slice(0, 7) === key)
+        .filter((e) => localMonthKey(e.occurredAt) === key)
         .reduce((s, e) => s + e.amount, 0)
       return { month: format(m, 'MMM'), amount: total / 100 }
     })

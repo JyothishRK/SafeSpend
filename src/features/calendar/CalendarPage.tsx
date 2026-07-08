@@ -18,7 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { ExpenseCard } from '@/features/expenses/ExpenseCard'
 import { cn } from '@/lib/cn'
-import { dayLabel } from '@/lib/dates'
+import { dayLabel, localDayKey } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
 import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
@@ -42,7 +42,7 @@ export default function CalendarPage() {
   const dayTotals = useMemo(() => {
     const totals = new Map<string, number>()
     for (const e of expenses) {
-      const d = e.occurredAt.slice(0, 10)
+      const d = localDayKey(e.occurredAt)
       totals.set(d, (totals.get(d) ?? 0) + e.amount)
     }
     return totals

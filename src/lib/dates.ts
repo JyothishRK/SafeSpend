@@ -10,6 +10,14 @@ import {
 
 export const monthKey = (d: Date) => format(d, 'yyyy-MM')
 
+/**
+ * Day/month keys for a stored UTC timestamp, in the user's LOCAL timezone.
+ * Never bucket by slicing the raw ISO string — a 3:00 AM IST expense is
+ * still the previous day in UTC and lands on the wrong calendar day.
+ */
+export const localDayKey = (iso: string) => format(parseISO(iso), 'yyyy-MM-dd')
+export const localMonthKey = (iso: string) => format(parseISO(iso), 'yyyy-MM')
+
 export const monthLabel = (key: string) => format(parseISO(`${key}-01`), 'MMMM yyyy')
 
 /** Days left in `date`'s month, counting `date` itself. */
