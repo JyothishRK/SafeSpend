@@ -24,7 +24,7 @@ export function ConfirmDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-[17px] font-semibold">{title}</DialogTitle>
+        <DialogTitle className="text-[17px] font-semibold tracking-[-0.01em]">{title}</DialogTitle>
         <DialogDescription className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
           {description}
         </DialogDescription>

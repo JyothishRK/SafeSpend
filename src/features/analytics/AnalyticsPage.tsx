@@ -198,13 +198,13 @@ export default function AnalyticsPage() {
           <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             Average daily spend
           </p>
-          <p className="tnum mt-1.5 text-[19px] font-bold">{formatMoney(data.avgDaily, currency)}</p>
+          <p className="tnum mt-1.5 text-[19px] font-bold tracking-[-0.01em]">{formatMoney(data.avgDaily, currency)}</p>
         </Card>
         <Card className="p-4">
           <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
             Budget used
           </p>
-          <p className="tnum mt-1.5 text-[19px] font-bold">
+          <p className="tnum mt-1.5 text-[19px] font-bold tracking-[-0.01em]">
             {budget ? `${Math.round((data.spent / budget) * 100)}%` : '—'}
           </p>
           {budget !== undefined && (
@@ -247,7 +247,7 @@ export default function AnalyticsPage() {
           </BarChart>
         </ResponsiveContainer>
         {dssMajor !== undefined && (
-          <p className="mt-1 text-[11px] text-muted-foreground">
+          <p className="mt-1 text-[11px] tracking-[0.01em] text-muted-foreground">
             Dashed line: even-pace daily budget ({formatMoney(Math.round(dssMajor * 100), currency)}/day)
           </p>
         )}

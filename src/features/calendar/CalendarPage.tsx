@@ -150,7 +150,7 @@ export default function CalendarPage() {
 
       <section aria-label="Selected day">
         <div className="mb-2.5 flex items-baseline justify-between">
-          <h2 className="text-[17px] font-semibold">{dayLabel(selected)}</h2>
+          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">{dayLabel(selected)}</h2>
           {selectedExpenses.length > 0 && (
             <span className="tnum text-[13px] font-medium text-muted-foreground">
               {formatMoney(selectedTotal, currency)}

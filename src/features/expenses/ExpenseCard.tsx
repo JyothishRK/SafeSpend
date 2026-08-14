@@ -1,3 +1,4 @@
+import { motion, useReducedMotion } from 'motion/react'
 import { CategoryIcon } from '@/components/shared/CategoryIcon'
 import { timeLabel } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
@@ -10,17 +11,32 @@ interface ExpenseCardProps {
   expense: Expense
   /** show time (default) or date context where the list spans days */
   meta?: string
+  /** position in list, drives the staggered entrance delay */
+  index?: number
 }
 
-export function ExpenseCard({ expense, meta }: ExpenseCardProps) {
+export function ExpenseCard({ expense, meta, index = 0 }: ExpenseCardProps) {
   const category = useDataStore((s) => s.categories.find((c) => c.id === expense.categoryId))
   const currency = useSettingsStore((s) => s.currency)
   const openDetails = useUiStore((s) => s.openDetails)
+  const reduceMotion = useReducedMotion()
 
   return (
-    <button
+    <motion.button
       onClick={() => openDetails(expense.id)}
-      className="flex w-full animate-fade-in items-center gap-3 rounded-card border border-border/60 bg-card p-3.5 text-left shadow-soft transition-transform active:scale-[0.99]"
+      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={
+        reduceMotion
+          ? { duration: 0.15 }
+          : { type: 'spring', bounce: 0, duration: 0.35, delay: Math.min(index * 0.04, 0.3) }
+      }
+      whileTap={
+        reduceMotion
+          ? undefined
+          : { scale: 0.98, transition: { type: 'spring', stiffness: 500, damping: 30 } }
+      }
+      className="flex w-full items-center gap-3 rounded-card border border-border/60 bg-card p-3.5 text-left shadow-soft"
     >
       <CategoryIcon category={category} />
       <span className="min-w-0 flex-1">
@@ -34,10 +50,10 @@ export function ExpenseCard({ expense, meta }: ExpenseCardProps) {
         <span className="tnum block text-[15px] font-semibold">
           {formatMoney(expense.amount, currency)}
         </span>
-        <span className="block text-[11px] text-muted-foreground">
+        <span className="block text-[11px] tracking-[0.01em] text-muted-foreground">
           {meta ?? timeLabel(expense.occurredAt)}
         </span>
       </span>
-    </button>
+    </motion.button>
   )
 }

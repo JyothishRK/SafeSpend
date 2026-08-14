@@ -192,7 +192,7 @@ export function ExpenseFormSheet() {
                         )}
                       >
                         <CategoryIcon category={c} size="sm" />
-                        <span className="w-full truncate text-center text-[10px] font-medium">
+                        <span className="w-full truncate text-center text-[10px] font-medium tracking-[0.02em]">
                           {c.name}
                         </span>
                       </button>

@@ -1,5 +1,6 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect } from 'react'
-import { Navigate, Outlet, useSearchParams } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { BottomNav } from '@/components/shared/BottomNav'
 import { OfflineBanner } from '@/components/shared/OfflineBanner'
 import { ExpenseDetailsSheet } from '@/features/expenses/ExpenseDetailsSheet'
@@ -14,6 +15,8 @@ export default function AppLayout() {
   const hasBudget = useDataStore((s) => Boolean(s.budgets[monthKey(new Date())]))
   const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
   const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const reduceMotion = useReducedMotion()
 
   // PWA shortcut: "/?add=1" jumps straight into logging an expense
   useEffect(() => {
@@ -30,7 +33,21 @@ export default function AppLayout() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
       <OfflineBanner />
       <main className="flex-1 px-4 pt-4 pb-28">
-        <Outlet />
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={location.pathname}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={
+              reduceMotion
+                ? { duration: 0.12 }
+                : { type: 'spring', bounce: 0, duration: 0.32 }
+            }
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
       </main>
       <BottomNav onAdd={() => openExpenseSheet()} />
       <ExpenseFormSheet />

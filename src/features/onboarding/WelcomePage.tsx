@@ -20,7 +20,7 @@ export default function WelcomePage() {
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-16 pb-10">
       <div className="flex-1">
         <img src="/favicon.svg" alt="" className="size-16 rounded-2xl shadow-soft" />
-        <h1 className="mt-6 text-[32px] leading-tight font-bold tracking-tight">
+        <h1 className="mt-6 text-[32px] leading-tight font-bold tracking-[-0.03em]">
           Know what you can spend —{' '}
           <span className="bg-gradient-to-r from-teal-500 to-emerald-600 bg-clip-text text-transparent">
             every single day

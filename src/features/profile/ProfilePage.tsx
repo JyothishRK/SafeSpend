@@ -185,7 +185,7 @@ export default function ProfilePage() {
             </div>
           ) : (
             <button
-              className="flex items-center gap-1.5 text-[18px] font-bold"
+              className="flex items-center gap-1.5 text-[18px] font-bold tracking-[-0.01em]"
               onClick={() => {
                 if (auth.mode !== 'guest') return
                 setNameDraft(name)
@@ -341,7 +341,7 @@ export default function ProfilePage() {
         )}
       </Group>
 
-      <p className="pb-2 text-center text-[11px] text-muted-foreground">
+      <p className="pb-2 text-center text-[11px] tracking-[0.01em] text-muted-foreground">
         SafeSpend · offline-first PWA · v0.1.0
       </p>
 

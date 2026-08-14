@@ -4,6 +4,12 @@ import { registerSW } from 'virtual:pwa-register'
 import App from '@/app/App'
 import '@/index.css'
 
+// iOS Safari only applies the `:active` pseudo-class when a touchstart
+// listener exists somewhere in the document. Without this, every
+// `active:scale-*` press-feedback class in the app is silently dead on
+// iOS touch. Do not remove — it looks like dead code but isn't.
+document.addEventListener('touchstart', () => {}, { passive: true })
+
 registerSW({ immediate: true })
 
 createRoot(document.getElementById('root')!).render(
