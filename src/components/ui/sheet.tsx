@@ -185,12 +185,12 @@ const SheetContent = React.forwardRef<
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay
         ref={overlayRef}
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-md data-[state=open]:animate-fade-in motion-reduce:data-[state=closed]:animate-fade-out"
+        className="fixed inset-0 z-50 bg-black/25 backdrop-blur-md data-[state=open]:animate-fade-in motion-reduce:data-[state=closed]:animate-fade-out"
       />
       <DialogPrimitive.Content
         ref={setPanelRef}
         className={cn(
-          'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-sheet border-t border-white/20 glass-strong shadow-soft outline-none motion-safe:data-[state=open]:animate-slide-up motion-reduce:data-[state=open]:animate-fade-in motion-reduce:data-[state=closed]:animate-fade-out dark:border-white/10',
+          'fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[92dvh] w-full max-w-md flex-col rounded-t-4xl glass-strong outline-none motion-safe:data-[state=open]:animate-slide-up motion-reduce:data-[state=open]:animate-fade-in motion-reduce:data-[state=closed]:animate-fade-out',
           className,
         )}
         {...props}

@@ -19,14 +19,20 @@ export function BottomNav({ onAdd }: BottomNavProps) {
   const reduceMotion = useReducedMotion()
 
   return (
-    <nav
-      aria-label="Main"
-      className="glass fixed inset-x-0 bottom-0 z-40 mx-auto max-w-md border-t border-white/20 pb-safe dark:border-white/10"
-    >
-      <div className="grid h-16 grid-cols-5 items-center">
+    // Wrapper carries the safe-area clearance so the pill itself stays a clean detached
+    // shape — the home-indicator gap is offset, not internal padding on the glass surface.
+    <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-safe">
+      <nav
+        aria-label="Main"
+        className="glass relative mx-auto mb-4 flex h-16 w-full max-w-md items-center justify-around rounded-full"
+      >
         {tabs.map((tab, i) =>
           tab === null ? (
-            <div key={i} className="flex justify-center">
+            <div key={i} className="relative flex flex-1 items-center justify-center">
+              <div
+                aria-hidden
+                className="pointer-events-none absolute size-16 rounded-full bg-primary/40 blur-xl"
+              />
               <motion.button
                 onClick={onAdd}
                 aria-label="Add expense"
@@ -37,7 +43,7 @@ export function BottomNav({ onAdd }: BottomNavProps) {
                     ? { duration: 0.1 }
                     : { type: 'spring', bounce: 0.25, duration: 0.3 }
                 }
-                className="-mt-6 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab"
+                className="relative -mt-6 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Plus className="size-6" strokeWidth={2.5} />
               </motion.button>
@@ -48,23 +54,21 @@ export function BottomNav({ onAdd }: BottomNavProps) {
               to={tab.to}
               end={tab.to === '/'}
               aria-label={tab.label}
-              className={({ isActive }) =>
-                cn(
-                  'relative flex h-full flex-col items-center justify-center gap-0.5 text-[10px] font-medium tracking-[0.02em] transition-colors',
-                  isActive ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
-                )
-              }
+              className="relative flex flex-1 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
             >
               {({ isActive }) => (
-                <>
+                <motion.span
+                  whileTap={reduceMotion ? undefined : { scale: 0.92 }}
+                  className="relative flex size-11 items-center justify-center rounded-full"
+                >
                   <AnimatePresence>
                     {isActive && (
                       <motion.div
                         layoutId={reduceMotion ? undefined : 'bottom-nav-indicator'}
-                        className="absolute top-0 h-1 w-8 rounded-full bg-primary"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
+                        className="absolute inset-0 rounded-full bg-primary"
+                        initial={{ opacity: 0, scale: 0.7 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.7 }}
                         transition={
                           reduceMotion
                             ? { type: 'tween', duration: 0.15 }
@@ -73,14 +77,21 @@ export function BottomNav({ onAdd }: BottomNavProps) {
                       />
                     )}
                   </AnimatePresence>
-                  <tab.icon className="size-5.5" strokeWidth={isActive ? 2.4 : 1.8} />
-                  {tab.label}
-                </>
+                  <tab.icon
+                    className={cn(
+                      'relative size-5.5 transition-colors',
+                      isActive
+                        ? 'text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground',
+                    )}
+                    strokeWidth={isActive ? 2.4 : 1.8}
+                  />
+                </motion.span>
               )}
             </NavLink>
           ),
         )}
-      </div>
-    </nav>
+      </nav>
+    </div>
   )
 }

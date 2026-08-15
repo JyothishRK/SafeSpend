@@ -52,7 +52,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
-  --radius-card: 1.25rem;
+  --radius-card: 1.5rem;
   --radius-sheet: 1.5rem;
 
   --font-sans:
@@ -151,52 +151,169 @@
 }
 
 /*
- * Translucent glass materials for floating chrome (nav, sheets) — content scrolls under.
+ * Near-white frosted plates for floating chrome (nav, sheets) — content scrolls under.
  * color-mix on --card follows the theme automatically (light/dark flip). `glass-strong` is
- * for larger surfaces (thicker blur + deeper shadow, per Apple's "bigger reads thicker").
+ * for the biggest surfaces (sheets, outer containers — reads slightly deeper/greyer);
+ * `glass-card` is for cards resting on top of it (brighter/whiter, tighter shadow);
+ * `glass-chip` is the brightest tier for small pill controls (segments, chips, icon buttons).
+ * Depth comes from wide, low-opacity, barely-offset shadows (almost neumorphic), not tight
+ * drop shadows. Each utility supplies its own bright top-edge specular + a hint down the left
+ * edge — that (plus the shadow) defines the surface, not a hard border. Consumers should not
+ * add their own border-t/shadow-* alongside these, it'll fight the edge.
  * Never put glass on a surface that already sits on glass — legibility collapses.
  */
 @utility glass {
   background:
-    linear-gradient(180deg, color-mix(in srgb, white 16%, transparent) 0%, transparent 24%),
-    color-mix(in srgb, var(--color-card) 58%, transparent);
-  backdrop-filter: blur(24px) saturate(190%);
-  -webkit-backdrop-filter: blur(24px) saturate(190%);
+    linear-gradient(180deg, color-mix(in srgb, white 30%, transparent) 0%, transparent 30%),
+    color-mix(in srgb, var(--color-card) 68%, transparent);
+  backdrop-filter: blur(24px) saturate(130%) brightness(1.1);
+  -webkit-backdrop-filter: blur(24px) saturate(130%) brightness(1.1);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, white 60%, transparent),
+    inset 1px 0 0 0 color-mix(in srgb, white 20%, transparent),
+    0 2px 6px rgb(16 24 22 / 0.03),
+    0 20px 56px rgb(16 24 22 / 0.08);
+
+  .dark & {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, white 8%, transparent) 0%, transparent 30%),
+      color-mix(in srgb, var(--color-card) 60%, transparent);
+    box-shadow:
+      inset 0 1px 0 0 color-mix(in srgb, white 14%, transparent),
+      inset 1px 0 0 0 color-mix(in srgb, white 5%, transparent),
+      0 2px 6px rgb(0 0 0 / 0.3),
+      0 20px 56px rgb(0 0 0 / 0.4);
+  }
 }
 
 @utility glass-strong {
   background:
-    linear-gradient(180deg, color-mix(in srgb, white 18%, transparent) 0%, transparent 20%),
-    color-mix(in srgb, var(--color-card) 66%, transparent);
-  backdrop-filter: blur(40px) saturate(200%);
-  -webkit-backdrop-filter: blur(40px) saturate(200%);
+    linear-gradient(180deg, color-mix(in srgb, white 32%, transparent) 0%, transparent 26%),
+    color-mix(in srgb, var(--color-card) 74%, transparent);
+  backdrop-filter: blur(40px) saturate(135%) brightness(1.12);
+  -webkit-backdrop-filter: blur(40px) saturate(135%) brightness(1.12);
+  box-shadow:
+    inset 0 1.5px 0 0 color-mix(in srgb, white 65%, transparent),
+    inset 1px 0 0 0 color-mix(in srgb, white 22%, transparent),
+    0 4px 10px rgb(16 24 22 / 0.04),
+    0 36px 88px rgb(16 24 22 / 0.12);
+
+  .dark & {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, white 10%, transparent) 0%, transparent 26%),
+      color-mix(in srgb, var(--color-card) 66%, transparent);
+    box-shadow:
+      inset 0 1.5px 0 0 color-mix(in srgb, white 16%, transparent),
+      inset 1px 0 0 0 color-mix(in srgb, white 6%, transparent),
+      0 4px 10px rgb(0 0 0 / 0.35),
+      0 36px 88px rgb(0 0 0 / 0.5);
+  }
 }
 
 /* Small frosted surface for cards resting on the solid page background (not on other glass). */
 @utility glass-card {
   background:
-    linear-gradient(180deg, color-mix(in srgb, white 10%, transparent) 0%, transparent 40%),
-    color-mix(in srgb, var(--color-card) 82%, transparent);
-  backdrop-filter: blur(12px) saturate(150%);
-  -webkit-backdrop-filter: blur(12px) saturate(150%);
+    linear-gradient(180deg, color-mix(in srgb, white 22%, transparent) 0%, transparent 40%),
+    color-mix(in srgb, var(--color-card) 90%, transparent);
+  backdrop-filter: blur(12px) saturate(120%) brightness(1.04);
+  -webkit-backdrop-filter: blur(12px) saturate(120%) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, white 55%, transparent),
+    inset 1px 0 0 0 color-mix(in srgb, white 16%, transparent),
+    0 2px 4px rgb(16 24 22 / 0.03),
+    0 16px 40px rgb(16 24 22 / 0.06);
+
+  .dark & {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, white 6%, transparent) 0%, transparent 40%),
+      color-mix(in srgb, var(--color-card) 82%, transparent);
+    box-shadow:
+      inset 0 1px 0 0 color-mix(in srgb, white 13%, transparent),
+      inset 1px 0 0 0 color-mix(in srgb, white 4%, transparent),
+      0 2px 4px rgb(0 0 0 / 0.25),
+      0 16px 40px rgb(0 0 0 / 0.32);
+  }
+}
+
+/* Brightest tier: small pill controls (segments, chips, icon buttons). Minimal blur, tight
+ * soft shadow, crisp top specular — these sit close to the surface, not floating above it. */
+@utility glass-chip {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, white 26%, transparent) 0%, transparent 45%),
+    color-mix(in srgb, var(--color-card) 94%, transparent);
+  backdrop-filter: blur(9px) saturate(115%) brightness(1.04);
+  -webkit-backdrop-filter: blur(9px) saturate(115%) brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 0 color-mix(in srgb, white 65%, transparent),
+    inset 1px 0 0 0 color-mix(in srgb, white 18%, transparent),
+    0 1px 2px rgb(16 24 22 / 0.04),
+    0 6px 16px rgb(16 24 22 / 0.07);
+
+  .dark & {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, white 7%, transparent) 0%, transparent 45%),
+      color-mix(in srgb, var(--color-card) 86%, transparent);
+    box-shadow:
+      inset 0 1px 0 0 color-mix(in srgb, white 15%, transparent),
+      inset 1px 0 0 0 color-mix(in srgb, white 4%, transparent),
+      0 1px 2px rgb(0 0 0 / 0.25),
+      0 6px 16px rgb(0 0 0 / 0.3);
+  }
+}
+
+/*
+ * Fixed ambient wash behind all content — large, heavily-blurred, low-saturation blobs from
+ * the existing palette (primary teal + a cool neutral). This is what the glass above refracts;
+ * without it the surfaces are just blurry rectangles. Static by default — no drift, per Apple's
+ * guidance against slow full-viewport oscillation; the reduced-motion gate below is a ceiling,
+ * not an escape hatch, so any future drift stays opt-in and fast-settling.
+ */
+@utility app-ambient {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@utility app-ambient-blob {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(100px);
+  opacity: 0.22;
+
+  .dark & {
+    opacity: 0.14;
+  }
 }
 
 /* Fallbacks: frost to solid when the user opts out of transparency or wants more contrast. */
 @media (prefers-reduced-transparency: reduce) {
   .glass,
   .glass-strong,
-  .glass-card {
+  .glass-card,
+  .glass-chip {
     background: var(--color-card);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    box-shadow: var(--shadow-soft);
+  }
+  .app-ambient {
+    display: none;
   }
 }
 @media (prefers-contrast: more) {
   .glass,
   .glass-strong,
-  .glass-card {
+  .glass-card,
+  .glass-chip {
     background: var(--color-card);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    box-shadow: none;
+    border: 1px solid var(--color-border);
+  }
+  .app-ambient {
+    display: none;
   }
 }

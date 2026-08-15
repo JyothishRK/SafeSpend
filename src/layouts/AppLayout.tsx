@@ -31,6 +31,11 @@ export default function AppLayout() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col">
+      <div className="app-ambient" aria-hidden="true">
+        <div className="app-ambient-blob -top-24 -right-20 h-72 w-72 bg-primary/60" />
+        <div className="app-ambient-blob top-1/3 -left-28 h-80 w-80 bg-muted-foreground" />
+        <div className="app-ambient-blob -bottom-16 right-1/4 h-64 w-64 bg-muted-foreground/80" />
+      </div>
       <OfflineBanner />
       <main className="flex-1 px-4 pt-4 pb-28">
         <AnimatePresence mode="wait">
