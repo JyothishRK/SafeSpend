@@ -1,0 +1,108 @@
+- generic [ref=f5e3]:
+  - main [ref=f5e4]:
+    - generic [ref=f5e6]:
+      - generic [ref=f5e7]:
+        - generic [ref=f5e8]: G
+        - generic [ref=f5e9]:
+          - button "Guest" [ref=f5e10] [cursor=pointer]
+          - paragraph [ref=f5e14]: Guest — data lives on this device
+        - generic [ref=f5e15]: Guest
+      - region "Budget" [ref=f5e16]:
+        - heading "Budget" [level=2] [ref=f5e17]
+        - generic [ref=f5e18]:
+          - button "Budget for August 2026 ₹30,000" [ref=f5e19] [cursor=pointer]:
+            - generic [ref=f5e24]:
+              - generic [ref=f5e25]: Budget for August 2026
+              - generic [ref=f5e26]: ₹30,000
+          - button "Categories Add, edit or recolor" [ref=f5e29] [cursor=pointer]:
+            - generic [ref=f5e35]:
+              - generic [ref=f5e36]: Categories
+              - generic [ref=f5e37]: Add, edit or recolor
+      - region "Preferences" [ref=f5e40]:
+        - heading "Preferences" [level=2] [ref=f5e41]
+        - generic [ref=f5e42]:
+          - generic [ref=f5e43]:
+            - generic [ref=f5e48]: Currency
+            - combobox "Currency" [ref=f5e51]:
+              - option "₹ Indian Rupee" [selected]
+              - option "$ US Dollar"
+              - option "€ Euro"
+              - option "£ British Pound"
+              - option "د.إ UAE Dirham"
+              - option "S$ Singapore Dollar"
+          - generic [ref=f5e52]:
+            - generic [ref=f5e56]: Theme
+            - combobox "Theme" [ref=f5e59]:
+              - option "System" [selected]
+              - option "Light"
+              - option "Dark"
+      - region "Notifications" [ref=f5e60]:
+        - heading "Notifications" [level=2] [ref=f5e61]
+        - generic [ref=f5e62]:
+          - generic [ref=f5e63]:
+            - generic [ref=f5e68]:
+              - generic [ref=f5e69]: Enable notifications
+              - generic [ref=f5e70]: Master switch for all alerts
+            - switch "Enable notifications" [checked] [ref=f5e71] [cursor=pointer]
+          - generic [ref=f5e72]:
+            - generic [ref=f5e77]:
+              - generic [ref=f5e78]: Morning safe-spend message
+              - generic [ref=f5e79]: Today's allowance, every morning
+            - switch "Morning safe-spend message" [ref=f5e80] [cursor=pointer]
+          - generic [ref=f5e81]:
+            - generic [ref=f5e86]:
+              - generic [ref=f5e87]: Daily logging reminder
+              - generic [ref=f5e88]: If nothing is logged by evening
+            - switch "Daily logging reminder" [checked] [ref=f5e89] [cursor=pointer]
+          - generic [ref=f5e90]:
+            - generic [ref=f5e95]:
+              - generic [ref=f5e96]: 80% budget alert
+              - generic [ref=f5e97]: Early heads-up
+            - switch "80% budget alert" [checked] [ref=f5e98] [cursor=pointer]
+          - generic [ref=f5e99]:
+            - generic [ref=f5e104]:
+              - generic [ref=f5e105]: 90% budget alert
+              - generic [ref=f5e106]: Time to slow down
+            - switch "90% budget alert" [checked] [ref=f5e107] [cursor=pointer]
+          - generic [ref=f5e108]:
+            - generic [ref=f5e113]:
+              - generic [ref=f5e114]: 100% budget alert
+              - generic [ref=f5e115]: Budget fully used
+            - switch "100% budget alert" [checked] [ref=f5e116] [cursor=pointer]
+      - region "Data" [ref=f5e117]:
+        - heading "Data" [level=2] [ref=f5e118]
+        - generic [ref=f5e119]:
+          - button "Search expenses Filter by date, category, amount…" [ref=f5e120] [cursor=pointer]:
+            - generic [ref=f5e125]:
+              - generic [ref=f5e126]: Search expenses
+              - generic [ref=f5e127]: Filter by date, category, amount…
+          - button "Export as CSV 2 expenses — opens in Excel/Sheets" [ref=f5e130] [cursor=pointer]:
+            - generic [ref=f5e135]:
+              - generic [ref=f5e136]: Export as CSV
+              - generic [ref=f5e137]: 2 expenses — opens in Excel/Sheets
+          - button "Reset all data Deletes every expense, category and budget on this device" [ref=f5e140] [cursor=pointer]:
+            - generic [ref=f5e145]:
+              - generic [ref=f5e146]: Reset all data
+              - generic [ref=f5e147]: Deletes every expense, category and budget on this device
+      - region "Account" [ref=f5e150]:
+        - heading "Account" [level=2] [ref=f5e151]
+        - generic [ref=f5e152]:
+          - button "Create an account Back up and sync your data across devices" [ref=f5e153] [cursor=pointer]:
+            - generic [ref=f5e158]:
+              - generic [ref=f5e159]: Create an account
+              - generic [ref=f5e160]: Back up and sync your data across devices
+          - button "Log in Already have an account?" [ref=f5e163] [cursor=pointer]:
+            - generic [ref=f5e168]:
+              - generic [ref=f5e169]: Log in
+              - generic [ref=f5e170]: Already have an account?
+      - paragraph [ref=f5e173]: SafeSpend · offline-first PWA · v0.1.0
+  - navigation "Main" [ref=f5e175]:
+    - link "Today" [ref=f5e176] [cursor=pointer]:
+      - /url: /
+    - link "Calendar" [ref=f5e181] [cursor=pointer]:
+      - /url: /calendar
+    - button "Add expense" [ref=f5e186] [cursor=pointer]
+    - link "Analytics" [ref=f5e188] [cursor=pointer]:
+      - /url: /analytics
+    - link "Profile" [ref=f5e193] [cursor=pointer]:
+      - /url: /profile

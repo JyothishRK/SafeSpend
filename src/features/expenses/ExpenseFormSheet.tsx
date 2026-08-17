@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
 import { ChevronDown, Settings2 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
@@ -71,6 +71,7 @@ export function ExpenseFormSheet() {
   const navigate = useNavigate()
   const [showMore, setShowMore] = useState(false)
   const editing = Boolean(expense)
+  const keepOpenRef = useRef(false)
 
   const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(new Date()) })
 
@@ -125,7 +126,18 @@ export function ExpenseFormSheet() {
         })
       }
     }
-    closeExpenseSheet()
+    const keepOpen = keepOpenRef.current && !expense
+    keepOpenRef.current = false
+    if (keepOpen) {
+      form.reset({
+        ...defaults(new Date(`${v.date}T${v.time}`)),
+        categoryId: v.categoryId,
+        paymentMethod: v.paymentMethod,
+      })
+      form.setFocus('amount')
+    } else {
+      closeExpenseSheet()
+    }
 
     const now = new Date()
     const summary = getBudgetSummary(
@@ -226,6 +238,18 @@ export function ExpenseFormSheet() {
             {err.title && <p className="mt-1 text-[12px] text-destructive">{err.title.message}</p>}
           </div>
 
+          <div>
+            <Label htmlFor="date">Date</Label>
+            <Input
+              id="date"
+              type="date"
+              max={format(new Date(), 'yyyy-MM-dd')}
+              className="mt-1.5"
+              {...form.register('date')}
+            />
+            {err.date && <p className="mt-1 text-[12px] text-destructive">{err.date.message}</p>}
+          </div>
+
           <button
             type="button"
             onClick={() => setShowMore((v) => !v)}
@@ -239,23 +263,10 @@ export function ExpenseFormSheet() {
 
           {showMore && (
             <div className="animate-fade-in space-y-4">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <Label htmlFor="date">Date</Label>
-                  <Input
-                    id="date"
-                    type="date"
-                    max={format(new Date(), 'yyyy-MM-dd')}
-                    className="mt-1.5"
-                    {...form.register('date')}
-                  />
-                </div>
-                <div>
-                  <Label htmlFor="time">Time</Label>
-                  <Input id="time" type="time" className="mt-1.5" {...form.register('time')} />
-                </div>
+              <div>
+                <Label htmlFor="time">Time</Label>
+                <Input id="time" type="time" className="mt-1.5" {...form.register('time')} />
               </div>
-              {err.date && <p className="text-[12px] text-destructive">{err.date.message}</p>}
 
               <div>
                 <Label>Payment method</Label>
@@ -344,9 +355,30 @@ export function ExpenseFormSheet() {
             </div>
           )}
 
-          <Button type="submit" size="lg" className="w-full">
-            {editing ? 'Save changes' : 'Add expense'}
-          </Button>
+          <div className="space-y-2">
+            <Button
+              type="submit"
+              size="lg"
+              className="w-full"
+              onClick={() => {
+                keepOpenRef.current = false
+              }}
+            >
+              {editing ? 'Save changes' : 'Add expense'}
+            </Button>
+            {!editing && (
+              <Button
+                type="submit"
+                variant="outline"
+                className="w-full"
+                onClick={() => {
+                  keepOpenRef.current = true
+                }}
+              >
+                Save &amp; add another
+              </Button>
+            )}
+          </div>
         </form>
       </SheetContent>
     </Sheet>

@@ -1,0 +1,93 @@
+- generic:
+  - generic:
+    - generic:
+      - main:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - paragraph: Monday, 17 August
+                - heading [level=1]: Hi, Guest
+              - link:
+                - /url: /search
+            - region:
+              - paragraph: Spent today
+              - paragraph:
+                - text: ₹0
+                - generic: / ₹967.74
+              - paragraph: ₹29,458 left · 15 days to go
+              - generic:
+                - progressbar
+                - generic:
+                  - generic: 2% of budget used
+                  - generic: ₹542 / ₹30,000
+            - region:
+              - generic:
+                - generic:
+                  - generic: Monthly budget
+                  - paragraph: ₹30,000
+              - generic:
+                - generic:
+                  - generic: Savings
+                  - paragraph: ₹14,941.84
+              - generic:
+                - generic:
+                  - generic: Days remaining
+                  - paragraph: "15"
+              - generic:
+                - generic:
+                  - generic: On pace to save
+                  - paragraph: ₹29,011.65
+            - region:
+              - generic:
+                - heading [level=2]: Today
+              - generic:
+                - paragraph: Nothing spent today 🎉
+                - paragraph: Your daily limit is ₹967.74 — log expenses as you go.
+                - generic:
+                  - button: Add your first expense
+      - generic:
+        - navigation:
+          - link:
+            - /url: /
+          - link:
+            - /url: /calendar
+          - generic:
+            - button
+          - link:
+            - /url: /analytics
+          - link:
+            - /url: /profile
+  - dialog [ref=f2e99]:
+    - generic [ref=f2e102]:
+      - heading "Add expense" [level=2] [ref=f2e103]
+      - button "Close" [ref=f2e104] [cursor=pointer]
+    - generic [ref=f2e109]:
+      - generic [ref=f2e110]:
+        - text: Amount
+        - generic [ref=f2e111]:
+          - generic: ₹
+          - spinbutton "Amount" [active] [ref=f2e112]
+      - generic [ref=f2e113]:
+        - text: Category
+        - generic [ref=f2e114]:
+          - button "Food" [ref=f2e115] [cursor=pointer]
+          - button "Transport" [ref=f2e123] [cursor=pointer]
+          - button "Shopping" [ref=f2e130] [cursor=pointer]
+          - button "Bills" [ref=f2e136] [cursor=pointer]
+          - button "Entertainment" [ref=f2e142] [cursor=pointer]
+          - button "Health" [ref=f2e150] [cursor=pointer]
+          - button "Travel" [ref=f2e156] [cursor=pointer]
+          - button "Investment" [ref=f2e161] [cursor=pointer]
+          - button "Groceries" [ref=f2e167] [cursor=pointer]
+          - button "Others" [ref=f2e174] [cursor=pointer]
+        - button "Manage categories" [ref=f2e181] [cursor=pointer]
+      - generic [ref=f2e182]:
+        - text: Title
+        - textbox "Title" [ref=f2e183]:
+          - /placeholder: e.g. Lunch from McD
+      - generic [ref=f2e184]:
+        - text: Date
+        - textbox "Date" [ref=f2e185]: 2026-08-17
+      - button "More details" [ref=f2e186] [cursor=pointer]
+      - button "Add expense" [ref=f2e192] [cursor=pointer]

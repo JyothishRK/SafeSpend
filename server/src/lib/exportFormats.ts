@@ -12,7 +12,13 @@ interface ExportExpense {
   categoryId: string
 }
 
-const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+// Neutralize leading =, +, -, @ (and tab/CR) so spreadsheet apps don't treat the value as a formula.
+const neutralizeFormula = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
+
+const esc = (v: string) => {
+  const safe = neutralizeFormula(v)
+  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
 
 export function expensesToCsv(rows: ExportExpense[], catName: Map<string, string>): string {
   const header = 'Date,Time,Title,Category,Amount,Payment Method,Merchant,Location,Note'
@@ -51,13 +57,13 @@ export async function expensesToXlsx(rows: ExportExpense[], catName: Map<string,
     ws.addRow({
       date: e.occurredAt.toISOString().slice(0, 10),
       time: e.occurredAt.toISOString().slice(11, 16),
-      title: e.title,
-      category: catName.get(e.categoryId) ?? 'Others',
+      title: neutralizeFormula(e.title),
+      category: neutralizeFormula(catName.get(e.categoryId) ?? 'Others'),
       amount: e.amount / 100,
       payment: e.paymentMethod,
-      merchant: e.merchant ?? '',
-      location: e.location ?? '',
-      note: e.note ?? '',
+      merchant: neutralizeFormula(e.merchant ?? ''),
+      location: neutralizeFormula(e.location ?? ''),
+      note: neutralizeFormula(e.note ?? ''),
     })
   }
   const buf = await wb.xlsx.writeBuffer()

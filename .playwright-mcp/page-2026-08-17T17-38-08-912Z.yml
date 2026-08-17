@@ -1,0 +1,105 @@
+- generic:
+  - generic:
+    - generic:
+      - main:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - heading [level=1]: Calendar
+                - paragraph: Your spending, day by day
+            - generic:
+              - generic:
+                - button
+                - generic: August 2026
+                - button [disabled]
+              - generic:
+                - generic: M
+                - generic: T
+                - generic: W
+                - generic: T
+                - generic: F
+                - generic: S
+                - generic: S
+                - button: "1"
+                - button: "2"
+                - button: "3"
+                - button: "4"
+                - button: "5"
+                - button: "6"
+                - button: "7"
+                - button: "8"
+                - button: "9"
+                - button: "10"
+                - button: "11"
+                - button: "12"
+                - button: "13"
+                - button: "14"
+                - button: "15"
+                - button: "16"
+                - button: "17"
+                - button [disabled]: "18"
+                - button [disabled]: "19"
+                - button [disabled]: "20"
+                - button [disabled]: "21"
+                - button [disabled]: "22"
+                - button [disabled]: "23"
+                - button [disabled]: "24"
+                - button [disabled]: "25"
+                - button [disabled]: "26"
+                - button [disabled]: "27"
+                - button [disabled]: "28"
+                - button [disabled]: "29"
+                - button [disabled]: "30"
+                - button [disabled]: "31"
+              - generic:
+                - generic:
+                  - text: Total
+                  - strong: ₹542
+                - generic:
+                  - text: Daily avg
+                  - strong: ₹31.88
+                - generic:
+                  - text: No-spend
+                  - strong: 15d
+            - region:
+              - generic:
+                - heading [level=2]: Monday, 10 August
+                - generic: ₹250
+              - generic:
+                - button:
+                  - generic:
+                    - generic: =1+1 formula test
+                    - generic: Food
+                  - generic:
+                    - generic: ₹250
+                    - generic: 11:03 PM
+      - generic:
+        - navigation:
+          - link:
+            - /url: /
+          - link:
+            - /url: /calendar
+          - generic:
+            - button
+          - link:
+            - /url: /analytics
+          - link:
+            - /url: /profile
+  - dialog [ref=f3e129]:
+    - generic [ref=f3e132]:
+      - heading "Expense" [level=2] [ref=f3e133]
+      - button "Close" [active] [ref=f3e134] [cursor=pointer]
+    - generic [ref=f3e139]:
+      - generic [ref=f3e147]:
+        - paragraph [ref=f3e148]: ₹250
+        - paragraph [ref=f3e149]: =1+1 formula test
+      - generic [ref=f3e150]:
+        - generic [ref=f3e151]: Food
+        - generic [ref=f3e152]: UPI
+      - generic [ref=f3e154]:
+        - generic [ref=f3e155]: When
+        - generic [ref=f3e156]: Mon, 10 Aug 2026 · 11:03 PM
+      - generic [ref=f3e157]:
+        - button "Edit" [ref=f3e158] [cursor=pointer]
+        - button "Delete" [ref=f3e162] [cursor=pointer]
