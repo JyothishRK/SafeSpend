@@ -28,7 +28,7 @@ import { expensesToCsv, downloadFile } from '@/lib/csv'
 import { monthKey, monthLabel } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
 import { isApiEnabled } from '@/services/api/client'
-import { authApi, exportApi } from '@/services/api/endpoints'
+import { authApi, exportApi, meApi } from '@/services/api/endpoints'
 import { subscribeToPush } from '@/services/push/subscribe'
 import { displayName, useAuthStore } from '@/stores/useAuthStore'
 import { useDataStore } from '@/stores/useDataStore'
@@ -153,6 +153,15 @@ export default function ProfilePage() {
     if (enabled && auth.mode === 'authenticated' && isApiEnabled) {
       const ok = await subscribeToPush()
       if (!ok) toast('Allow notifications in your browser to get budget alerts', 'default')
+    }
+  }
+
+  const sendTestNotification = async () => {
+    try {
+      await meApi.sendTestNotification()
+      toast('Test notification sent — check your device', 'success')
+    } catch {
+      toast('Could not send test notification', 'error')
     }
   }
 
@@ -281,6 +290,15 @@ export default function ProfilePage() {
               }
             />
           ))}
+        {notifications.enabled && isApiEnabled && auth.mode === 'authenticated' && (
+          <Row
+            icon={Bell}
+            label="Send test notification"
+            detail="Confirms your device is receiving push"
+            onClick={() => void sendTestNotification()}
+            right={<ChevronRight className="size-4 text-muted-foreground" />}
+          />
+        )}
       </Group>
 
       <Group title="Data">

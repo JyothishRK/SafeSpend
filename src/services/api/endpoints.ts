@@ -60,6 +60,10 @@ export const meApi = {
     requireApi()
     await api.put('/me/notifications', prefs)
   },
+  async sendTestNotification() {
+    requireApi()
+    await api.post('/me/notifications/test')
+  },
 }
 
 export const recurringApi = {

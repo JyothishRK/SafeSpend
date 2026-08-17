@@ -4,6 +4,7 @@ import { env } from '../env.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
+import { sendPush } from '../lib/push.js'
 import { requireAuth } from '../middleware/auth.js'
 
 export const meRouter = Router()
@@ -101,6 +102,20 @@ meRouter.get('/notifications/vapid-public-key', (_req, res) => {
     return
   }
   ok(res, { publicKey: env.vapidPublicKey })
+})
+
+/** Send a one-off push to the caller's own saved subscription — for verifying setup. */
+meRouter.post('/notifications/test', async (req, res) => {
+  const settings = await prisma.notificationSettings.findUnique({ where: { userId: req.userId } })
+  if (!settings?.pushSubscription) {
+    throw new HttpError('NOT_FOUND', 'No push subscription saved for this account')
+  }
+  const sent = await sendPush(settings.pushSubscription, {
+    title: 'SafeSpend',
+    body: 'Test notification — push is working!',
+  })
+  if (!sent) throw new HttpError('INTERNAL', 'Push delivery failed — check server logs')
+  res.status(204).end()
 })
 
 meRouter.delete('/', async (req, res) => {
