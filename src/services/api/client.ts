@@ -1,5 +1,6 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { useAuthStore } from '@/stores/useAuthStore'
+import { toast } from '@/stores/useToastStore'
 
 export const API_URL = import.meta.env.VITE_API_URL as string | undefined
 
@@ -60,6 +61,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
       await refreshAccessToken()
       return api.request(config)
     } catch {
+      toast('Your session expired — please log in again', 'error')
       useAuthStore.getState().logout()
     }
   }

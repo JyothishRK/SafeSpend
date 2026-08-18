@@ -58,6 +58,9 @@ const tooltipStyle = {
   fontSize: 12,
 }
 
+/** Short axis labels ("9K", "1.2L") — full amounts stay in the tooltip. */
+const axisMoney = (major: number) => new Intl.NumberFormat(undefined, { notation: 'compact' }).format(major)
+
 export default function AnalyticsPage() {
   const [range, setRange] = useState<Range>('this')
   const expenses = useDataStore((s) => s.expenses)
@@ -215,7 +218,7 @@ export default function AnalyticsPage() {
 
       <ChartCard title="Daily spending">
         <ResponsiveContainer width="100%" height={160}>
-          <BarChart data={data.daily} margin={{ top: 4, right: 0, left: -18, bottom: 0 }}>
+          <BarChart data={data.daily} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
             <XAxis
               dataKey="day"
               tickLine={false}
@@ -226,7 +229,8 @@ export default function AnalyticsPage() {
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={44}
+              width={36}
+              tickFormatter={axisMoney}
               tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
             />
             <Tooltip
@@ -255,7 +259,7 @@ export default function AnalyticsPage() {
 
       <ChartCard title="Weekly spending">
         <ResponsiveContainer width="100%" height={140}>
-          <BarChart data={data.weeks} margin={{ top: 4, right: 0, left: -18, bottom: 0 }}>
+          <BarChart data={data.weeks} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
             <XAxis
               dataKey="label"
               tickLine={false}
@@ -265,7 +269,8 @@ export default function AnalyticsPage() {
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={44}
+              width={36}
+              tickFormatter={axisMoney}
               tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
             />
             <Tooltip
@@ -280,7 +285,7 @@ export default function AnalyticsPage() {
 
       <ChartCard title="6-month trend">
         <ResponsiveContainer width="100%" height={140}>
-          <LineChart data={data.trend} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
+          <LineChart data={data.trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <XAxis
               dataKey="month"
               tickLine={false}
@@ -290,7 +295,8 @@ export default function AnalyticsPage() {
             <YAxis
               tickLine={false}
               axisLine={false}
-              width={44}
+              width={36}
+              tickFormatter={axisMoney}
               tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
             />
             <Tooltip
@@ -311,32 +317,34 @@ export default function AnalyticsPage() {
       {data.catData.length > 0 && (
         <ChartCard title="By category">
           <div className="flex items-center gap-2">
-            <ResponsiveContainer width="45%" height={150}>
-              <PieChart>
-                <Pie
-                  data={data.catData.map((c) => ({
-                    name: c.category?.name ?? 'Others',
-                    value: c.total / 100,
-                  }))}
-                  dataKey="value"
-                  innerRadius={38}
-                  outerRadius={62}
-                  paddingAngle={3}
-                  strokeWidth={0}
-                >
-                  {data.catData.map((c, i) => (
-                    <Cell key={i} fill={CATEGORY_COLORS[c.category?.color ?? 'slate'].hex} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={tooltipStyle}
-                  formatter={(v, name) => [
-                    formatMoney(Math.round((v as number) * 100), currency),
-                    name,
-                  ]}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+            <div className="w-[45%] shrink-0">
+              <ResponsiveContainer width="100%" height={150}>
+                <PieChart>
+                  <Pie
+                    data={data.catData.map((c) => ({
+                      name: c.category?.name ?? 'Others',
+                      value: c.total / 100,
+                    }))}
+                    dataKey="value"
+                    innerRadius={38}
+                    outerRadius={62}
+                    paddingAngle={3}
+                    strokeWidth={0}
+                  >
+                    {data.catData.map((c, i) => (
+                      <Cell key={i} fill={CATEGORY_COLORS[c.category?.color ?? 'slate'].hex} />
+                    ))}
+                  </Pie>
+                  <Tooltip
+                    contentStyle={tooltipStyle}
+                    formatter={(v, name) => [
+                      formatMoney(Math.round((v as number) * 100), currency),
+                      name,
+                    ]}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            </div>
             <div className="min-w-0 flex-1 space-y-2.5">
               {data.catData.slice(0, 5).map((c) => (
                 <div key={c.category?.id ?? 'others'} className="flex items-center gap-2">
@@ -356,6 +364,12 @@ export default function AnalyticsPage() {
                   </div>
                 </div>
               ))}
+              {data.catData.length > 5 && (
+                <p className="text-[11px] text-muted-foreground">
+                  +{data.catData.length - 5} more (
+                  {Math.round(data.catData.slice(5).reduce((s, c) => s + c.share, 0) * 100)}%)
+                </p>
+              )}
             </div>
           </div>
         </ChartCard>

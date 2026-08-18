@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { Skeleton } from '@/components/ui/skeleton'
 import AppLayout from '@/layouts/AppLayout'
@@ -18,7 +18,14 @@ const ForgotPasswordPage = lazy(() => import('@/features/auth/ForgotPasswordPage
 const ResetPasswordPage = lazy(() => import('@/features/auth/ResetPasswordPage'))
 const NotFoundPage = lazy(() => import('@/features/misc/NotFoundPage'))
 
-function page(node: ReactNode) {
+function Titled({ title, children }: { title: string; children: ReactNode }) {
+  useEffect(() => {
+    document.title = `SafeSpend — ${title}`
+  }, [title])
+  return children
+}
+
+function page(node: ReactNode, title: string) {
   return (
     <Suspense
       fallback={
@@ -29,7 +36,7 @@ function page(node: ReactNode) {
         </div>
       }
     >
-      {node}
+      <Titled title={title}>{node}</Titled>
     </Suspense>
   )
 }
@@ -39,24 +46,24 @@ export const router = createBrowserRouter([
     path: '/',
     element: <AppLayout />,
     children: [
-      { index: true, element: page(<DashboardPage />) },
-      { path: 'calendar', element: page(<CalendarPage />) },
-      { path: 'analytics', element: page(<AnalyticsPage />) },
-      { path: 'categories', element: page(<CategoriesPage />) },
-      { path: 'search', element: page(<SearchPage />) },
-      { path: 'profile', element: page(<ProfilePage />) },
+      { index: true, element: page(<DashboardPage />, 'Today') },
+      { path: 'calendar', element: page(<CalendarPage />, 'Calendar') },
+      { path: 'analytics', element: page(<AnalyticsPage />, 'Analytics') },
+      { path: 'categories', element: page(<CategoriesPage />, 'Categories') },
+      { path: 'search', element: page(<SearchPage />, 'Search') },
+      { path: 'profile', element: page(<ProfilePage />, 'Profile') },
     ],
   },
-  { path: '/welcome', element: page(<WelcomePage />) },
-  { path: '/setup', element: page(<BudgetSetupPage />) },
+  { path: '/welcome', element: page(<WelcomePage />, 'Welcome') },
+  { path: '/setup', element: page(<BudgetSetupPage />, 'Set up your budget') },
   {
     element: <AuthLayout />,
     children: [
-      { path: '/login', element: page(<LoginPage />) },
-      { path: '/register', element: page(<RegisterPage />) },
-      { path: '/forgot-password', element: page(<ForgotPasswordPage />) },
-      { path: '/reset-password', element: page(<ResetPasswordPage />) },
+      { path: '/login', element: page(<LoginPage />, 'Log in') },
+      { path: '/register', element: page(<RegisterPage />, 'Sign up') },
+      { path: '/forgot-password', element: page(<ForgotPasswordPage />, 'Forgot password') },
+      { path: '/reset-password', element: page(<ResetPasswordPage />, 'Reset password') },
     ],
   },
-  { path: '*', element: page(<NotFoundPage />) },
+  { path: '*', element: page(<NotFoundPage />, 'Page not found') },
 ])
