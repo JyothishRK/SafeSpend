@@ -9,6 +9,7 @@ interface ConfirmDialogProps {
   description: ReactNode
   confirmLabel?: string
   destructive?: boolean
+  confirmDisabled?: boolean
   onConfirm: () => void
 }
 
@@ -19,6 +20,7 @@ export function ConfirmDialog({
   description,
   confirmLabel = 'Delete',
   destructive = true,
+  confirmDisabled = false,
   onConfirm,
 }: ConfirmDialogProps) {
   return (
@@ -37,6 +39,7 @@ export function ConfirmDialog({
           <Button
             variant={destructive ? 'destructive' : 'default'}
             className="flex-1"
+            disabled={confirmDisabled}
             onClick={() => {
               onConfirm()
               onOpenChange(false)

@@ -9,12 +9,18 @@ import { useAuthStore } from '@/stores/useAuthStore'
 import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 
+// AppLayout hard-redirects to /setup whenever no budget exists for the
+// current month, so "skip" can't leave the budget unset — it has to seed
+// something. 15,000 matches this page's own placeholder value.
+const DEFAULT_BUDGET_MINOR = 1_500_000
+
 export default function BudgetSetupPage() {
   const mode = useAuthStore((s) => s.mode)
   const currency = useSettingsStore((s) => s.currency)
   const setBudget = useDataStore((s) => s.setBudget)
   const hasBudget = useDataStore((s) => Boolean(s.budgets[monthKey(new Date())]))
   const [value, setValue] = useState('')
+  const [touched, setTouched] = useState(false)
   const navigate = useNavigate()
 
   if (mode === 'anonymous') return <Navigate to="/welcome" replace />
@@ -25,6 +31,7 @@ export default function BudgetSetupPage() {
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
+    setTouched(true)
     if (minor <= 0) return
     setBudget(monthKey(new Date()), minor)
     navigate('/', { replace: true })
@@ -57,9 +64,22 @@ export default function BudgetSetupPage() {
         <p className="mt-3 h-5 text-center text-[13px] font-medium text-primary">
           {perDay > 0 && `That's about ${formatMoney(perDay, currency)} per day`}
         </p>
+        {touched && minor <= 0 && (
+          <p className="text-center text-[12px] text-destructive">Enter an amount greater than 0</p>
+        )}
         <Button type="submit" size="lg" className="mt-6 w-full" disabled={minor <= 0}>
           Start tracking
         </Button>
+        <button
+          type="button"
+          onClick={() => {
+            setBudget(monthKey(new Date()), DEFAULT_BUDGET_MINOR)
+            navigate('/', { replace: true })
+          }}
+          className="mt-3 w-full text-center text-[13px] font-medium text-muted-foreground"
+        >
+          Skip for now — start with {formatMoney(DEFAULT_BUDGET_MINOR, currency)}, edit anytime
+        </button>
       </form>
     </div>
   )

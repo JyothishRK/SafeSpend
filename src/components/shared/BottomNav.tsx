@@ -2,6 +2,7 @@ import { CalendarDays, ChartPie, House, Plus, UserRound } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { NavLink } from 'react-router-dom'
 import { cn } from '@/lib/cn'
+import { SPRING_FAB, SPRING_SNAPPY } from '@/lib/motion'
 
 const tabs = [
   { to: '/', label: 'Today', icon: House },
@@ -38,11 +39,7 @@ export function BottomNav({ onAdd }: BottomNavProps) {
                 aria-label="Add expense"
                 whileHover={reduceMotion ? undefined : { scale: 1.05 }}
                 whileTap={{ scale: reduceMotion ? 0.98 : 0.92 }}
-                transition={
-                  reduceMotion
-                    ? { duration: 0.1 }
-                    : { type: 'spring', bounce: 0.25, duration: 0.3 }
-                }
+                transition={reduceMotion ? { duration: 0.1 } : SPRING_FAB}
                 className="relative -mt-6 flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-fab outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
                 <Plus className="size-6" strokeWidth={2.5} />
@@ -69,11 +66,7 @@ export function BottomNav({ onAdd }: BottomNavProps) {
                         initial={{ opacity: 0, scale: 0.7 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.7 }}
-                        transition={
-                          reduceMotion
-                            ? { type: 'tween', duration: 0.15 }
-                            : { type: 'spring', bounce: 0, duration: 0.35 }
-                        }
+                        transition={reduceMotion ? { type: 'tween', duration: 0.15 } : SPRING_SNAPPY}
                       />
                     )}
                   </AnimatePresence>

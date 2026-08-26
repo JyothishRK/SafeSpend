@@ -72,6 +72,15 @@ export const recurringApi = {
     const res = await api.post<{ data: { rule: RecurringRule } }>('/recurring', input)
     return res.data.data.rule
   },
+  async update(id: string, patch: Partial<Omit<RecurringRule, 'id' | 'nextRunAt' | 'lastRunAt' | 'active' | 'createdAt' | 'updatedAt'>>) {
+    requireApi()
+    const res = await api.put<{ data: { rule: RecurringRule } }>(`/recurring/${id}`, patch)
+    return res.data.data.rule
+  },
+  async remove(id: string) {
+    requireApi()
+    await api.delete(`/recurring/${id}`)
+  },
 }
 
 export type ExportFormat = 'csv' | 'xlsx' | 'pdf'

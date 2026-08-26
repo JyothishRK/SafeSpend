@@ -21,5 +21,5 @@ export const useToastStore = create<ToastState>((set) => ({
 export function toast(message: string, variant: Toast['variant'] = 'default') {
   const id = nextId++
   useToastStore.setState((s) => ({ toasts: [...s.toasts, { id, message, variant }] }))
-  setTimeout(() => useToastStore.getState().dismiss(id), 3200)
+  setTimeout(() => useToastStore.getState().dismiss(id), variant === 'error' ? 5000 : 3200)
 }

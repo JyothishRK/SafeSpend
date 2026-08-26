@@ -1,6 +1,6 @@
 import { ChevronLeft, Plus, Shapes } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { CategoryIcon } from '@/components/shared/CategoryIcon'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -19,6 +19,7 @@ export default function CategoriesPage() {
   const currency = useSettingsStore((s) => s.currency)
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Category | undefined>()
+  const navigate = useNavigate()
 
   const monthTotals = useMemo(() => {
     const now = new Date()
@@ -36,13 +37,14 @@ export default function CategoriesPage() {
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-1">
-        <Link
-          to="/profile"
-          aria-label="Back to profile"
-          className="-ml-2 flex size-9 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Back"
+          className="-ml-2 flex size-11 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
         >
           <ChevronLeft className="size-5" />
-        </Link>
+        </button>
         <PageHeader
           title="Categories"
           subtitle={`${categories.length} categories`}

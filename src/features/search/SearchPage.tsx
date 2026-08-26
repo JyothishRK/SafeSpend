@@ -1,6 +1,7 @@
 import { ChevronLeft, ListFilter, SearchX, Search as SearchIcon } from 'lucide-react'
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { AnimatePresence } from 'motion/react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
@@ -27,6 +28,17 @@ export default function SearchPage() {
   const [to, setTo] = useState('')
   const [minAmount, setMinAmount] = useState('')
   const [maxAmount, setMaxAmount] = useState('')
+  const [searchParams] = useSearchParams()
+
+  useEffect(() => {
+    const category = searchParams.get('category')
+    if (category) {
+      setCategoryId(category)
+      setShowFilters(true)
+    }
+    // Only read the URL param on first mount — after that, filters are user-driven.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const activeFilters = [categoryId, paymentMethod, from, to, minAmount, maxAmount].filter(
     Boolean,
@@ -62,7 +74,7 @@ export default function SearchPage() {
         <Link
           to="/"
           aria-label="Back"
-          className="-ml-2 flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
         >
           <ChevronLeft className="size-5" />
         </Link>
@@ -196,9 +208,11 @@ export default function SearchPage() {
         />
       ) : (
         <div className="space-y-2.5">
-          {results.map((e) => (
-            <ExpenseCard key={e.id} expense={e} meta={friendlyDay(e.occurredAt)} />
-          ))}
+          <AnimatePresence initial={false}>
+            {results.map((e) => (
+              <ExpenseCard key={e.id} expense={e} meta={friendlyDay(e.occurredAt)} />
+            ))}
+          </AnimatePresence>
         </div>
       )}
     </div>

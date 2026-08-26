@@ -1,4 +1,3 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { Toaster } from '@/components/shared/Toaster'
@@ -8,10 +7,6 @@ import { processDueRecurringRules } from '@/services/recurring/process'
 import { useDataStore } from '@/stores/useDataStore'
 import { applyTheme, useSettingsStore } from '@/stores/useSettingsStore'
 import { router } from './routes'
-
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: 60_000, retry: 1 } },
-})
 
 /** New month with no budget yet → carry forward the most recent amount. */
 function carryBudgetForward() {
@@ -45,9 +40,9 @@ export default function App() {
   }, [])
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <>
       <RouterProvider router={router} />
       <Toaster />
-    </QueryClientProvider>
+    </>
   )
 }

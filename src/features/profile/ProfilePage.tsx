@@ -3,10 +3,10 @@ import {
   Bell,
   ChevronRight,
   Download,
+  KeyRound,
   LogOut,
   Moon,
   Pencil,
-  Search,
   Shapes,
   Trash2,
   UserPlus,
@@ -54,7 +54,7 @@ function Row({
   const content = (
     <>
       <span
-        className={`flex size-9 shrink-0 items-center justify-center rounded-lg ${danger ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}
+        className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${danger ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}
       >
         <Icon className="size-4.5" />
       </span>
@@ -112,8 +112,10 @@ export default function ProfilePage() {
 
   const [budgetOpen, setBudgetOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
+  const [resetConfirmText, setResetConfirmText] = useState('')
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState(name)
+  const [nameError, setNameError] = useState('')
   const navigate = useNavigate()
 
   const initials = name
@@ -151,8 +153,16 @@ export default function ProfilePage() {
   const onNotificationsToggle = async (enabled: boolean) => {
     setNotifications({ enabled })
     if (enabled && auth.mode === 'authenticated' && isApiEnabled) {
-      const ok = await subscribeToPush()
-      if (!ok) toast('Allow notifications in your browser to get budget alerts', 'default')
+      const result = await subscribeToPush()
+      if (!result.ok) {
+        const message = {
+          unsupported: "This browser doesn't support push notifications",
+          denied: 'Allow notifications in your browser to get budget alerts',
+          'server-error': "Couldn't set up notifications — try again in a bit",
+          'local-only': "Saved on this device but couldn't sync to your account — try again",
+        }[result.reason]
+        toast(message, 'default')
+      }
     }
   }
 
@@ -167,7 +177,12 @@ export default function ProfilePage() {
 
   const saveName = () => {
     const trimmed = nameDraft.trim()
-    if (trimmed) auth.setGuestName(trimmed)
+    if (!trimmed) {
+      setNameError("Name can't be empty")
+      return
+    }
+    auth.setGuestName(trimmed)
+    setNameError('')
     setEditingName(false)
   }
 
@@ -179,18 +194,25 @@ export default function ProfilePage() {
         </span>
         <div className="min-w-0 flex-1">
           {editingName ? (
-            <div className="flex gap-2">
-              <Input
-                autoFocus
-                value={nameDraft}
-                onChange={(e) => setNameDraft(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && saveName()}
-                aria-label="Your name"
-                className="h-9"
-              />
-              <Button size="sm" onClick={saveName}>
-                Save
-              </Button>
+            <div>
+              <div className="flex gap-2">
+                <Input
+                  autoFocus
+                  value={nameDraft}
+                  onChange={(e) => {
+                    setNameDraft(e.target.value)
+                    if (nameError) setNameError('')
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && saveName()}
+                  aria-label="Your name"
+                  aria-invalid={Boolean(nameError)}
+                  className="h-9"
+                />
+                <Button size="sm" onClick={saveName}>
+                  Save
+                </Button>
+              </div>
+              {nameError && <p className="mt-1 text-[12px] text-destructive">{nameError}</p>}
             </div>
           ) : (
             <button
@@ -198,6 +220,7 @@ export default function ProfilePage() {
               onClick={() => {
                 if (auth.mode !== 'guest') return
                 setNameDraft(name)
+                setNameError('')
                 setEditingName(true)
               }}
             >
@@ -302,7 +325,6 @@ export default function ProfilePage() {
       </Group>
 
       <Group title="Data">
-        <Row icon={Search} label="Search expenses" detail="Filter by date, category, amount…" onClick={() => navigate('/search')} />
         <Row
           icon={Download}
           label="Export as CSV"
@@ -346,16 +368,24 @@ export default function ProfilePage() {
             <Row icon={LogOut} label="Log in" detail="Already have an account?" onClick={() => navigate('/login')} />
           </>
         ) : (
-          <Row
-            icon={LogOut}
-            label="Log out"
-            danger
-            onClick={() => {
-              void authApi.logout()
-              auth.logout()
-              navigate('/welcome', { replace: true })
-            }}
-          />
+          <>
+            <Row
+              icon={KeyRound}
+              label="Change password"
+              detail="Sends a reset link to your email"
+              onClick={() => navigate('/forgot-password', { state: { email: auth.user?.email } })}
+            />
+            <Row
+              icon={LogOut}
+              label="Log out"
+              danger
+              onClick={() => {
+                void authApi.logout()
+                auth.logout()
+                navigate('/welcome', { replace: true })
+              }}
+            />
+          </>
         )}
       </Group>
 
@@ -366,12 +396,30 @@ export default function ProfilePage() {
       <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} />
       <ConfirmDialog
         open={resetOpen}
-        onOpenChange={setResetOpen}
+        onOpenChange={(o) => {
+          setResetOpen(o)
+          if (!o) setResetConfirmText('')
+        }}
         title="Reset all data?"
-        description="Every expense, custom category and budget on this device will be permanently deleted."
+        description={
+          <>
+            Every expense, custom category and budget on this device will be permanently deleted.
+            This can't be undone. Type <span className="font-semibold text-foreground">DELETE</span> to
+            confirm.
+            <Input
+              autoFocus
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              aria-label="Type DELETE to confirm"
+              className="mt-3 h-9"
+            />
+          </>
+        }
         confirmLabel="Reset everything"
+        confirmDisabled={resetConfirmText !== 'DELETE'}
         onConfirm={() => {
           useDataStore.getState().resetAll()
+          setResetConfirmText('')
           toast('All data cleared', 'success')
           navigate('/setup', { replace: true })
         }}

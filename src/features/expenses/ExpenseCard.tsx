@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from 'motion/react'
 import { CategoryIcon } from '@/components/shared/CategoryIcon'
 import { timeLabel } from '@/lib/dates'
 import { formatMoney } from '@/lib/money'
+import { SPRING_SNAPPY } from '@/lib/motion'
 import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { useUiStore } from '@/stores/useUiStore'
@@ -23,13 +24,15 @@ export function ExpenseCard({ expense, meta, index = 0 }: ExpenseCardProps) {
 
   return (
     <motion.button
+      layout={!reduceMotion}
       onClick={() => openDetails(expense.id)}
       initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
+      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, x: -24, transition: { duration: 0.2 } }}
       transition={
         reduceMotion
           ? { duration: 0.15 }
-          : { type: 'spring', bounce: 0, duration: 0.35, delay: Math.min(index * 0.04, 0.3) }
+          : { ...SPRING_SNAPPY, delay: Math.min(index * 0.04, 0.3) }
       }
       whileTap={
         reduceMotion

@@ -3,9 +3,11 @@ import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { BottomNav } from '@/components/shared/BottomNav'
 import { OfflineBanner } from '@/components/shared/OfflineBanner'
+import { SyncBadge } from '@/components/shared/SyncBadge'
 import { ExpenseDetailsSheet } from '@/features/expenses/ExpenseDetailsSheet'
 import { ExpenseFormSheet } from '@/features/expenses/ExpenseFormSheet'
 import { monthKey } from '@/lib/dates'
+import { isApiEnabled } from '@/services/api/client'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useDataStore } from '@/stores/useDataStore'
 import { useUiStore } from '@/stores/useUiStore'
@@ -37,6 +39,7 @@ export default function AppLayout() {
         <div className="app-ambient-blob -bottom-16 right-1/4 h-64 w-64 bg-muted-foreground/80" />
       </div>
       <OfflineBanner />
+      {isApiEnabled && <SyncBadge />}
       <main className="flex-1 px-4 pt-4 pb-28">
         <AnimatePresence mode="wait">
           <motion.div

@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { MailCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { z } from 'zod'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Button } from '@/components/ui/button'
@@ -16,9 +16,11 @@ const schema = z.object({ email: z.string().email('Enter a valid email') })
 type FormValues = z.infer<typeof schema>
 
 export default function ForgotPasswordPage() {
+  const location = useLocation()
+  const prefillEmail = (location.state as { email?: string } | null)?.email ?? ''
   const [loading, setLoading] = useState(false)
   const [sent, setSent] = useState(false)
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: '' } })
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: prefillEmail } })
 
   const onSubmit = async (v: FormValues) => {
     setLoading(true)

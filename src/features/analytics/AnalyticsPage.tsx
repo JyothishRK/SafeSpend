@@ -11,6 +11,7 @@ import {
 } from 'date-fns'
 import { ChartPie, TrendingDown, TrendingUp } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   Bar,
   BarChart,
@@ -67,8 +68,14 @@ export default function AnalyticsPage() {
   const budgets = useDataStore((s) => s.budgets)
   const categories = useDataStore((s) => s.categories)
   const currency = useSettingsStore((s) => s.currency)
+  const navigate = useNavigate()
 
-  const now = new Date()
+  // Stable for the component's lifetime — recomputing per render would blow
+  // away the `data` useMemo below on every render, not just on real changes.
+  const now = useMemo(() => new Date(), [])
+  const goToCategory = (categoryId?: string) => {
+    if (categoryId) navigate(`/search?category=${categoryId}`)
+  }
   const refDate = range === 'this' ? now : subMonths(now, 1)
   const refMonth = monthKey(refDate)
   const budget = budgets[refMonth]?.amount
@@ -330,6 +337,8 @@ export default function AnalyticsPage() {
                     outerRadius={62}
                     paddingAngle={3}
                     strokeWidth={0}
+                    onClick={(_, i) => goToCategory(data.catData[i]?.category?.id)}
+                    cursor="pointer"
                   >
                     {data.catData.map((c, i) => (
                       <Cell key={i} fill={CATEGORY_COLORS[c.category?.color ?? 'slate'].hex} />
@@ -347,7 +356,13 @@ export default function AnalyticsPage() {
             </div>
             <div className="min-w-0 flex-1 space-y-2.5">
               {data.catData.slice(0, 5).map((c) => (
-                <div key={c.category?.id ?? 'others'} className="flex items-center gap-2">
+                <button
+                  type="button"
+                  key={c.category?.id ?? 'others'}
+                  onClick={() => goToCategory(c.category?.id)}
+                  disabled={!c.category?.id}
+                  className="flex w-full items-center gap-2 rounded-lg text-left disabled:cursor-default"
+                >
                   <CategoryIcon category={c.category} size="sm" />
                   <div className="min-w-0 flex-1">
                     <div className="flex justify-between text-[12px]">
@@ -362,7 +377,7 @@ export default function AnalyticsPage() {
                       barClassName={CATEGORY_COLORS[c.category?.color ?? 'slate'].dot}
                     />
                   </div>
-                </div>
+                </button>
               ))}
               {data.catData.length > 5 && (
                 <p className="text-[11px] text-muted-foreground">

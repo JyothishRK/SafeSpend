@@ -6,6 +6,7 @@ import { Controller, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
 import { CategoryIcon } from '@/components/shared/CategoryIcon'
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -40,9 +41,11 @@ const schema = z
     isRecurring: z.boolean(),
     recurringFrequency: z.enum(['daily', 'weekly', 'monthly']),
   })
-  .refine((v) => new Date(`${v.date}T${v.time}`) <= new Date(), {
-    message: "Future dates aren't allowed",
-    path: ['date'],
+  .superRefine((v, ctx) => {
+    if (new Date(`${v.date}T${v.time}`) > new Date()) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['date'] })
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['time'] })
+    }
   })
 
 type FormValues = z.infer<typeof schema>
@@ -70,6 +73,7 @@ export function ExpenseFormSheet() {
   const currency = useSettingsStore((s) => s.currency)
   const navigate = useNavigate()
   const [showMore, setShowMore] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   const editing = Boolean(expense)
   const keepOpenRef = useRef(false)
 
@@ -113,9 +117,9 @@ export function ExpenseFormSheet() {
     const store = useDataStore.getState()
     if (expense) store.updateExpense(expense.id, input)
     else {
-      store.addExpense(input)
+      const created = store.addExpense(input)
       if (v.isRecurring) {
-        store.addRecurringRule({
+        const rule = store.addRecurringRule({
           amount: input.amount,
           title: input.title,
           note: input.note,
@@ -124,6 +128,7 @@ export function ExpenseFormSheet() {
           merchant: input.merchant,
           frequency: v.recurringFrequency,
         })
+        store.updateExpense(created.id, { recurringRuleId: rule.id })
       }
     }
     const keepOpen = keepOpenRef.current && !expense
@@ -155,8 +160,23 @@ export function ExpenseFormSheet() {
 
   const err = form.formState.errors
 
+  useEffect(() => {
+    if (err.time) setShowMore(true)
+  }, [err.time])
+
   return (
-    <Sheet open={open} onOpenChange={(o) => !o && closeExpenseSheet()}>
+    <>
+    <Sheet
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return
+        if (form.formState.isDirty) {
+          setConfirmDiscard(true)
+          return
+        }
+        closeExpenseSheet()
+      }}
+    >
       <SheetContent title={editing ? 'Edit expense' : 'Add expense'}>
         <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 pt-2">
           <div>
@@ -266,6 +286,7 @@ export function ExpenseFormSheet() {
               <div>
                 <Label htmlFor="time">Time</Label>
                 <Input id="time" type="time" className="mt-1.5" {...form.register('time')} />
+                {err.time && <p className="mt-1 text-[12px] text-destructive">{err.time.message}</p>}
               </div>
 
               <div>
@@ -360,6 +381,7 @@ export function ExpenseFormSheet() {
               type="submit"
               size="lg"
               className="w-full"
+              disabled={form.formState.isSubmitting}
               onClick={() => {
                 keepOpenRef.current = false
               }}
@@ -371,6 +393,7 @@ export function ExpenseFormSheet() {
                 type="submit"
                 variant="outline"
                 className="w-full"
+                disabled={form.formState.isSubmitting}
                 onClick={() => {
                   keepOpenRef.current = true
                 }}
@@ -382,5 +405,18 @@ export function ExpenseFormSheet() {
         </form>
       </SheetContent>
     </Sheet>
+
+    <ConfirmDialog
+      open={confirmDiscard}
+      onOpenChange={setConfirmDiscard}
+      title="Discard this expense?"
+      description="Your changes haven't been saved."
+      confirmLabel="Discard"
+      onConfirm={() => {
+        setConfirmDiscard(false)
+        closeExpenseSheet()
+      }}
+    />
+    </>
   )
 }

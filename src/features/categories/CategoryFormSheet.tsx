@@ -32,7 +32,11 @@ interface CategoryFormSheetProps {
 
 export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: CategoryFormSheetProps) {
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [iconQuery, setIconQuery] = useState('')
   const editing = Boolean(category)
+  const filteredIconKeys = ICON_KEYS.filter((key) =>
+    key.toLowerCase().includes(iconQuery.trim().toLowerCase()),
+  )
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -41,6 +45,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
 
   useEffect(() => {
     if (!open) return
+    setIconQuery('')
     form.reset(
       category
         ? { name: category.name, icon: category.icon, color: category.color }
@@ -83,7 +88,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                 <PreviewIcon className="size-7" />
               </span>
               <div className="flex-1">
-                <Label htmlFor="cat-name">Name</Label>
+                <Label htmlFor="cat-name">Name *</Label>
                 <Input
                   id="cat-name"
                   placeholder="e.g. Coffee"
@@ -95,7 +100,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
             {err.name && <p className="text-[12px] text-destructive">{err.name.message}</p>}
 
             <div>
-              <Label>Color</Label>
+              <Label>Color *</Label>
               <Controller
                 control={form.control}
                 name="color"
@@ -109,12 +114,18 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                         aria-pressed={field.value === key}
                         onClick={() => field.onChange(key)}
                         className={cn(
-                          'size-8 rounded-full transition-all',
-                          CATEGORY_COLORS[key].dot,
-                          field.value === key &&
-                            'ring-2 ring-foreground ring-offset-2 ring-offset-background',
+                          'flex size-11 items-center justify-center rounded-full transition-all',
                         )}
-                      />
+                      >
+                        <span
+                          className={cn(
+                            'size-8 rounded-full',
+                            CATEGORY_COLORS[key].dot,
+                            field.value === key &&
+                              'ring-2 ring-foreground ring-offset-2 ring-offset-background',
+                          )}
+                        />
+                      </button>
                     ))}
                   </div>
                 )}
@@ -122,34 +133,46 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
             </div>
 
             <div>
-              <Label>Icon</Label>
+              <Label>Icon *</Label>
+              <Input
+                placeholder="Search icons…"
+                className="mt-1.5 mb-2 h-9"
+                value={iconQuery}
+                onChange={(e) => setIconQuery(e.target.value)}
+              />
               <Controller
                 control={form.control}
                 name="icon"
-                render={({ field }) => (
-                  <div className="mt-2 grid max-h-48 grid-cols-6 gap-2 overflow-y-auto pr-1">
-                    {ICON_KEYS.map((key) => {
-                      const Icon = getIcon(key)
-                      return (
-                        <button
-                          key={key}
-                          type="button"
-                          aria-label={key}
-                          aria-pressed={field.value === key}
-                          onClick={() => field.onChange(key)}
-                          className={cn(
-                            'flex aspect-square items-center justify-center rounded-xl transition-all',
-                            field.value === key
-                              ? 'bg-primary/10 text-primary ring-2 ring-primary'
-                              : 'bg-muted text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          <Icon className="size-5" />
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
+                render={({ field }) =>
+                  filteredIconKeys.length === 0 ? (
+                    <p className="mt-2 py-3 text-center text-[13px] text-muted-foreground">
+                      No icons match "{iconQuery}"
+                    </p>
+                  ) : (
+                    <div className="mt-2 grid max-h-48 grid-cols-6 gap-2 overflow-y-auto pr-1">
+                      {filteredIconKeys.map((key) => {
+                        const Icon = getIcon(key)
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            aria-label={key}
+                            aria-pressed={field.value === key}
+                            onClick={() => field.onChange(key)}
+                            className={cn(
+                              'flex aspect-square items-center justify-center rounded-xl transition-all',
+                              field.value === key
+                                ? 'bg-primary/10 text-primary ring-2 ring-primary'
+                                : 'bg-muted text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            <Icon className="size-5" />
+                          </button>
+                        )
+                      })}
+                    </div>
+                  )
+                }
               />
             </div>
 
@@ -164,7 +187,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                   <Trash2 />
                 </Button>
               )}
-              <Button type="submit" size="lg" className="flex-1">
+              <Button type="submit" size="lg" className="flex-1" disabled={form.formState.isSubmitting}>
                 {editing ? 'Save changes' : 'Create category'}
               </Button>
             </div>

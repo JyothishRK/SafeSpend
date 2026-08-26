@@ -46,6 +46,20 @@ interface DataState {
     frequency: RecurringFrequency
     interval?: number
   }) => RecurringRule
+  updateRecurringRule: (
+    id: string,
+    patch: Partial<{
+      amount: number
+      title: string
+      note?: string
+      categoryId: string
+      paymentMethod: Expense['paymentMethod']
+      merchant?: string
+      frequency: RecurringFrequency
+      interval: number
+    }>,
+  ) => void
+  deleteRecurringRule: (id: string) => void
   clearOutbox: (opIds: string[]) => void
   /** Drop the entire outbox — used after guest upgrade bulk-imports data. */
   flushOutbox: () => void
@@ -171,6 +185,37 @@ export const useDataStore = create<DataState>()(
           }).catch(() => {})
         }
         return rule
+      },
+
+      updateRecurringRule: (id, patch) => {
+        set((s) => ({
+          recurringRules: s.recurringRules.map((r) => {
+            if (r.id !== id) return r
+            const frequency = patch.frequency ?? r.frequency
+            const interval = patch.interval ?? r.interval
+            const frequencyChanged = patch.frequency !== undefined || patch.interval !== undefined
+            return {
+              ...r,
+              ...patch,
+              frequency,
+              interval,
+              nextRunAt: frequencyChanged
+                ? initialNextRun(frequency, interval, r.dayOfWeek, r.dayOfMonth).toISOString()
+                : r.nextRunAt,
+              updatedAt: nowIso(),
+            }
+          }),
+        }))
+        if (isApiEnabled) {
+          void recurringApi.update(id, patch).catch(() => {})
+        }
+      },
+
+      deleteRecurringRule: (id) => {
+        set((s) => ({ recurringRules: s.recurringRules.filter((r) => r.id !== id) }))
+        if (isApiEnabled) {
+          void recurringApi.remove(id).catch(() => {})
+        }
       },
 
       clearOutbox: (opIds) =>

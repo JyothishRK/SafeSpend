@@ -1,5 +1,5 @@
 import { format, parseISO } from 'date-fns'
-import { MapPin, Pencil, Store, Trash2 } from 'lucide-react'
+import { CalendarClock, MapPin, Pencil, Store, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { CategoryIcon } from '@/components/shared/CategoryIcon'
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog'
@@ -12,6 +12,7 @@ import { useDataStore } from '@/stores/useDataStore'
 import { useSettingsStore } from '@/stores/useSettingsStore'
 import { toast } from '@/stores/useToastStore'
 import { useUiStore } from '@/stores/useUiStore'
+import { ManageRecurringSheet } from './ManageRecurringSheet'
 
 export function ExpenseDetailsSheet() {
   const detailsId = useUiStore((s) => s.detailsId)
@@ -19,8 +20,12 @@ export function ExpenseDetailsSheet() {
   const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
   const expense = useDataStore((s) => s.expenses.find((e) => e.id === detailsId))
   const category = useDataStore((s) => s.categories.find((c) => c.id === expense?.categoryId))
+  const rule = useDataStore((s) =>
+    expense?.recurringRuleId ? s.recurringRules.find((r) => r.id === expense.recurringRuleId) : undefined,
+  )
   const currency = useSettingsStore((s) => s.currency)
   const [confirmOpen, setConfirmOpen] = useState(false)
+  const [manageRecurringOpen, setManageRecurringOpen] = useState(false)
 
   return (
     <>
@@ -43,6 +48,20 @@ export function ExpenseDetailsSheet() {
                 <Badge variant="muted">{paymentLabel(expense.paymentMethod)}</Badge>
                 {expense.isRecurring && <Badge>Recurring</Badge>}
               </div>
+
+              {rule && (
+                <button
+                  type="button"
+                  onClick={() => setManageRecurringOpen(true)}
+                  className="flex w-full items-center justify-between rounded-card bg-muted/50 p-3 text-left text-[13px]"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    <CalendarClock className="size-4 text-muted-foreground" />
+                    Manage recurring
+                  </span>
+                  <span className="text-muted-foreground">{rule.frequency}</span>
+                </button>
+              )}
 
               <div className="space-y-2.5 rounded-card bg-muted/50 p-4 text-[13px]">
                 <div className="flex justify-between">
@@ -115,6 +134,11 @@ export function ExpenseDetailsSheet() {
           }
           closeDetails()
         }}
+      />
+
+      <ManageRecurringSheet
+        ruleId={manageRecurringOpen ? (rule?.id ?? null) : null}
+        onClose={() => setManageRecurringOpen(false)}
       />
     </>
   )

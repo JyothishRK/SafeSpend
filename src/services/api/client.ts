@@ -2,6 +2,38 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { toast } from '@/stores/useToastStore'
 
+/**
+ * Cold-boot detection: Render free-tier servers can take ~26-28s to wake up.
+ * If a request is still pending after WAKE_THRESHOLD_MS, flip a shared flag
+ * so the UI can explain the delay instead of looking stuck. Module-level
+ * pub/sub mirrors the useSyncExternalStore pattern in useOnlineStatus.ts.
+ */
+const WAKE_THRESHOLD_MS = 4500
+let isWaking = false
+const wakeListeners = new Set<() => void>()
+
+function setWaking(value: boolean) {
+  if (isWaking === value) return
+  isWaking = value
+  wakeListeners.forEach((listener) => listener())
+}
+
+export function subscribeServerWaking(cb: () => void): () => void {
+  wakeListeners.add(cb)
+  return () => wakeListeners.delete(cb)
+}
+
+export function getServerWakingSnapshot(): boolean {
+  return isWaking
+}
+
+type WakeTimerConfig = InternalAxiosRequestConfig & { _wakeTimer?: ReturnType<typeof setTimeout> }
+
+function clearWakeTimer(config: WakeTimerConfig | undefined) {
+  if (config?._wakeTimer) clearTimeout(config._wakeTimer)
+  setWaking(false)
+}
+
 export const API_URL = import.meta.env.VITE_API_URL as string | undefined
 
 /**
@@ -20,14 +52,28 @@ export class ApiNotConfiguredError extends Error {
 export const api = axios.create({
   baseURL: API_URL ? `${API_URL}/api/v1` : '/api/v1',
   withCredentials: true, // refresh token travels as httpOnly cookie
-  timeout: 15000,
+  timeout: 35000, // Render cold boots can take ~26-28s; give them room to succeed
 })
 
 api.interceptors.request.use((config) => {
   const token = useAuthStore.getState().accessToken
   if (token) config.headers.Authorization = `Bearer ${token}`
+  ;(config as WakeTimerConfig)._wakeTimer = setTimeout(() => setWaking(true), WAKE_THRESHOLD_MS)
   return config
 })
+
+// Runs before the refresh-token interceptor below so the waking flag clears
+// on every response, regardless of how 401s are handled.
+api.interceptors.response.use(
+  (response) => {
+    clearWakeTimer(response.config as WakeTimerConfig)
+    return response
+  },
+  (error: AxiosError) => {
+    clearWakeTimer(error.config as WakeTimerConfig | undefined)
+    return Promise.reject(error)
+  }
+)
 
 let refreshPromise: Promise<string> | null = null
 

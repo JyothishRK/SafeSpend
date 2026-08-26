@@ -11,7 +11,31 @@ import { syncApi } from '@/services/api/endpoints'
 import { useAuthStore } from '@/stores/useAuthStore'
 import { useDataStore } from '@/stores/useDataStore'
 
-let syncing = false
+type SyncError = 'network' | 'server' | null
+
+export interface SyncStatus {
+  syncing: boolean
+  lastError: SyncError
+}
+
+let status: SyncStatus = { syncing: false, lastError: null }
+const listeners = new Set<() => void>()
+
+function setSyncStatus(next: Partial<SyncStatus>) {
+  status = { ...status, ...next }
+  for (const cb of listeners) cb()
+}
+
+/** Subscribe to sync status changes (useSyncExternalStore idiom, see useOnlineStatus). */
+export function subscribeSyncStatus(cb: () => void): () => void {
+  listeners.add(cb)
+  return () => listeners.delete(cb)
+}
+
+/** Snapshot of current sync status for useSyncExternalStore. Reference is stable between changes. */
+export function getSyncStatusSnapshot(): SyncStatus {
+  return status
+}
 
 async function pushOutbox(): Promise<void> {
   const { outbox, clearOutbox } = useDataStore.getState()
@@ -31,17 +55,19 @@ async function pullRemote(): Promise<void> {
  * LWW-merge server rows into the local store.
  */
 export async function syncWithServer(): Promise<void> {
-  if (!isApiEnabled || syncing || !navigator.onLine) return
+  if (!isApiEnabled || status.syncing || !navigator.onLine) return
   if (useAuthStore.getState().mode !== 'authenticated') return
 
-  syncing = true
+  setSyncStatus({ syncing: true })
   try {
     await pushOutbox()
     await pullRemote()
-  } catch {
+    setSyncStatus({ syncing: false, lastError: null })
+  } catch (err) {
     // network/server failure — outbox retained for retry on next trigger
-  } finally {
-    syncing = false
+    const isNetworkError =
+      !navigator.onLine || err instanceof TypeError || (err as { name?: string })?.name === 'AbortError'
+    setSyncStatus({ syncing: false, lastError: isNetworkError ? 'network' : 'server' })
   }
 }
 

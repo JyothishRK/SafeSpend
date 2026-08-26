@@ -11,6 +11,7 @@ import {
   startOfMonth,
 } from 'date-fns'
 import { CalendarDays, ChevronLeft, ChevronRight, Flame, Plus } from 'lucide-react'
+import { AnimatePresence } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { PageHeader } from '@/components/shared/PageHeader'
@@ -72,7 +73,7 @@ export default function CalendarPage() {
           <button
             aria-label="Previous month"
             onClick={() => setMonth((m) => addMonths(m, -1))}
-            className="flex size-9 items-center justify-center rounded-full hover:bg-muted"
+            className="flex size-11 items-center justify-center rounded-full hover:bg-muted"
           >
             <ChevronLeft className="size-4.5" />
           </button>
@@ -81,7 +82,7 @@ export default function CalendarPage() {
             aria-label="Next month"
             onClick={() => canGoNext && setMonth((m) => addMonths(m, 1))}
             disabled={!canGoNext}
-            className="flex size-9 items-center justify-center rounded-full hover:bg-muted disabled:opacity-30"
+            className="flex size-11 items-center justify-center rounded-full hover:bg-muted disabled:opacity-30"
           >
             <ChevronRight className="size-4.5" />
           </button>
@@ -170,9 +171,11 @@ export default function CalendarPage() {
           />
         ) : (
           <div className="space-y-2.5">
-            {selectedExpenses.map((e) => (
-              <ExpenseCard key={e.id} expense={e} />
-            ))}
+            <AnimatePresence initial={false}>
+              {selectedExpenses.map((e) => (
+                <ExpenseCard key={e.id} expense={e} />
+              ))}
+            </AnimatePresence>
           </div>
         )}
       </section>

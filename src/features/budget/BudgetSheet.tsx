@@ -25,9 +25,13 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
   const currentMonth = monthKey(new Date())
   const current = budgets[currentMonth]
   const [value, setValue] = useState('')
+  const [touched, setTouched] = useState(false)
 
   useEffect(() => {
-    if (open) setValue(current ? toMajorString(current.amount) : '')
+    if (open) {
+      setValue(current ? toMajorString(current.amount) : '')
+      setTouched(false)
+    }
   }, [open, current])
 
   const minor = toMinor(value)
@@ -46,6 +50,7 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
 
   const save = (e: React.FormEvent) => {
     e.preventDefault()
+    setTouched(true)
     if (minor <= 0) return
     setBudget(currentMonth, minor)
     toast(`Budget for ${monthLabel(currentMonth)} updated`, 'success')
@@ -75,6 +80,9 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
             <p className="mt-2 h-4 text-[12px] font-medium text-primary">
               {perDay > 0 && `≈ ${formatMoney(perDay, currency)} per day`}
             </p>
+            {touched && minor <= 0 && (
+              <p className="text-[12px] text-destructive">Enter an amount greater than 0</p>
+            )}
           </div>
 
           <Button type="submit" size="lg" className="w-full" disabled={minor <= 0}>

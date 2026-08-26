@@ -10,6 +10,7 @@ import {
 } from 'motion/react'
 import * as React from 'react'
 import { cn } from '@/lib/cn'
+import { SPRING_BOUNCY } from '@/lib/motion'
 
 /** Bottom sheet — the app's primary editing surface on mobile. */
 
@@ -131,9 +132,7 @@ const SheetContent = React.forwardRef<
       // Momentum-driven — a little bounce is right here, and the release velocity carries
       // straight into the spring so there's no seam between the drag and the exit.
       activeAnimation.current = animate(y, target, {
-        type: 'spring',
-        bounce: 0.2,
-        duration: 0.35,
+        ...SPRING_BOUNCY,
         velocity,
         onComplete: close,
       })
@@ -177,7 +176,7 @@ const SheetContent = React.forwardRef<
     if (shouldDismiss) {
       runClose(velocity)
     } else {
-      activeAnimation.current = animate(y, 0, { type: 'spring', bounce: 0.2, duration: 0.35, velocity })
+      activeAnimation.current = animate(y, 0, { ...SPRING_BOUNCY, velocity })
     }
   }
 
@@ -210,7 +209,7 @@ const SheetContent = React.forwardRef<
             <DialogPrimitive.Close
               aria-label="Close"
               onPointerDown={(e) => e.stopPropagation()}
-              className="rounded-full p-2 text-muted-foreground transition-colors hover:bg-muted"
+              className="-mr-2 flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted"
             >
               <X className="size-4" />
             </DialogPrimitive.Close>

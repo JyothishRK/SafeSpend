@@ -1,6 +1,7 @@
 import { useId, type KeyboardEvent } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { cn } from '@/lib/cn'
+import { SPRING_SNAPPY } from '@/lib/motion'
 
 interface SegmentedProps<T extends string> {
   options: { value: T; label: string }[]
@@ -41,7 +42,7 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
               <motion.div
                 layoutId={reduceMotion ? undefined : `segmented-pill-${pillId}`}
                 className="glass-chip absolute inset-0 rounded-full"
-                transition={reduceMotion ? { duration: 0.15 } : { type: 'spring', bounce: 0, duration: 0.35 }}
+                transition={reduceMotion ? { duration: 0.15 } : SPRING_SNAPPY}
               />
             )}
             <span

@@ -9,13 +9,14 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { motion, useReducedMotion, type Variants } from 'motion/react'
-import { useMemo } from 'react'
+import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '@/components/shared/EmptyState'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
+import { BudgetSheet } from '@/features/budget/BudgetSheet'
 import { ExpenseCard } from '@/features/expenses/ExpenseCard'
 import { getBudgetSummary } from '@/lib/budget'
 import { cn } from '@/lib/cn'
@@ -64,6 +65,7 @@ export default function DashboardPage() {
   const currency = useSettingsStore((s) => s.currency)
   const name = useAuthStore(displayName)
   const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
+  const [budgetOpen, setBudgetOpen] = useState(false)
 
   const summary = useMemo(() => getBudgetSummary(expenses, budget, now), [expenses, budget, now])
   const todayExpenses = useMemo(
@@ -108,12 +110,21 @@ export default function DashboardPage() {
         </Link>
       </motion.header>
 
-      {/* Budget hero — today's spending against the static daily limit */}
+      {/* Budget hero — today's spending against the static daily limit; tap to edit budget */}
       <motion.section
         variants={item}
-        aria-label="Today's spending"
+        role="button"
+        tabIndex={0}
+        onClick={() => setBudgetOpen(true)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setBudgetOpen(true)
+          }
+        }}
+        aria-label="Today's spending — tap to edit budget"
         className={cn(
-          'rounded-card p-5 text-white shadow-soft',
+          'w-full cursor-pointer rounded-card p-5 text-left text-white shadow-soft transition-transform active:scale-[0.99]',
           over
             ? 'bg-gradient-to-br from-rose-600 to-red-700'
             : 'bg-gradient-to-br from-teal-600 to-emerald-700',
@@ -215,12 +226,16 @@ export default function DashboardPage() {
           />
         ) : (
           <div className="space-y-2.5">
-            {todayExpenses.map((e, i) => (
-              <ExpenseCard key={e.id} expense={e} index={i} />
-            ))}
+            <AnimatePresence initial={false}>
+              {todayExpenses.map((e, i) => (
+                <ExpenseCard key={e.id} expense={e} index={i} />
+              ))}
+            </AnimatePresence>
           </div>
         )}
       </motion.section>
+
+      <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} />
     </motion.div>
   )
 }

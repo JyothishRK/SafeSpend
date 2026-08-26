@@ -2,8 +2,7 @@ import * as SwitchPrimitive from '@radix-ui/react-switch'
 import { motion, useReducedMotion } from 'motion/react'
 import * as React from 'react'
 import { cn } from '@/lib/cn'
-
-const SPRING = { type: 'spring', bounce: 0.2, duration: 0.35 } as const
+import { SPRING_BOUNCY } from '@/lib/motion'
 
 const Switch = React.forwardRef<
   React.ElementRef<typeof SwitchPrimitive.Root>,
@@ -45,7 +44,7 @@ const Switch = React.forwardRef<
           animate={{ x: isChecked ? 20 : 0, width: 24 }}
           // Stretch inward from the pinned edge so the thumb never overruns the 44px track.
           whileTap={reduceMotion ? undefined : { width: 28, x: isChecked ? 16 : 0 }}
-          transition={reduceMotion ? { duration: 0.15 } : SPRING}
+          transition={reduceMotion ? { duration: 0.15 } : SPRING_BOUNCY}
         />
       </SwitchPrimitive.Thumb>
     </SwitchPrimitive.Root>

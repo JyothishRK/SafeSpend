@@ -53,6 +53,9 @@ export default function WelcomePage() {
         >
           Continue as guest
         </Button>
+        <p className="text-center text-[12px] text-muted-foreground">
+          Guest data stays on this device only — no backup, no password, no sync across devices.
+        </p>
         <p className="text-center text-[13px] text-muted-foreground">
           Have an account?{' '}
           <Link to="/login" className="font-semibold text-primary">
