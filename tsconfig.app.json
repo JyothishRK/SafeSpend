@@ -19,7 +19,15 @@
     "noUncheckedSideEffectImports": true,
     "types": ["vite/client", "vite-plugin-pwa/client"],
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "paths": {
+      "@/atoms/*": ["src/atoms/*"],
+      "@/molecules/*": ["src/molecules/*"],
+      "@/organisms/*": ["src/organisms/*"],
+      "@/templates/*": ["src/templates/*"],
+      "@/pages/*": ["src/pages/*"],
+      "@/shared/*": ["src/shared/*"],
+      "@/*": ["src/*"]
+    }
   },
   "include": ["src"]
 }

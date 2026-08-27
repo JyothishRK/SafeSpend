@@ -1,22 +1,22 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
-import { Skeleton } from '@/components/ui/skeleton'
-import AppLayout from '@/layouts/AppLayout'
-import AuthLayout from '@/layouts/AuthLayout'
+import { Skeleton } from '@/atoms/skeleton'
+import AppShell from '@/app/AppShell'
+import AuthLayout from '@/templates/AuthLayout'
 
-const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'))
-const CalendarPage = lazy(() => import('@/features/calendar/CalendarPage'))
-const AnalyticsPage = lazy(() => import('@/features/analytics/AnalyticsPage'))
-const CategoriesPage = lazy(() => import('@/features/categories/CategoriesPage'))
-const SearchPage = lazy(() => import('@/features/search/SearchPage'))
-const ProfilePage = lazy(() => import('@/features/profile/ProfilePage'))
-const WelcomePage = lazy(() => import('@/features/onboarding/WelcomePage'))
-const BudgetSetupPage = lazy(() => import('@/features/onboarding/BudgetSetupPage'))
-const LoginPage = lazy(() => import('@/features/auth/LoginPage'))
-const RegisterPage = lazy(() => import('@/features/auth/RegisterPage'))
-const ForgotPasswordPage = lazy(() => import('@/features/auth/ForgotPasswordPage'))
-const ResetPasswordPage = lazy(() => import('@/features/auth/ResetPasswordPage'))
-const NotFoundPage = lazy(() => import('@/features/misc/NotFoundPage'))
+const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'))
+const CalendarPage = lazy(() => import('@/pages/calendar/CalendarPage'))
+const AnalyticsPage = lazy(() => import('@/pages/analytics/AnalyticsPage'))
+const CategoriesPage = lazy(() => import('@/pages/categories/CategoriesPage'))
+const SearchPage = lazy(() => import('@/pages/search/SearchPage'))
+const ProfilePage = lazy(() => import('@/pages/profile/ProfilePage'))
+const WelcomePage = lazy(() => import('@/pages/onboarding/WelcomePage'))
+const BudgetSetupPage = lazy(() => import('@/pages/onboarding/BudgetSetupPage'))
+const LoginPage = lazy(() => import('@/pages/auth/LoginPage'))
+const RegisterPage = lazy(() => import('@/pages/auth/RegisterPage'))
+const ForgotPasswordPage = lazy(() => import('@/pages/auth/ForgotPasswordPage'))
+const ResetPasswordPage = lazy(() => import('@/pages/auth/ResetPasswordPage'))
+const NotFoundPage = lazy(() => import('@/pages/misc/NotFoundPage'))
 
 function Titled({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => {
@@ -44,7 +44,7 @@ function page(node: ReactNode, title: string) {
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: <AppLayout />,
+    element: <AppShell />,
     children: [
       { index: true, element: page(<DashboardPage />, 'Today') },
       { path: 'calendar', element: page(<CalendarPage />, 'Calendar') },

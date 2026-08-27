@@ -1,0 +1,429 @@
+import { format } from 'date-fns'
+import {
+  Bell,
+  ChevronRight,
+  Download,
+  KeyRound,
+  LogOut,
+  Moon,
+  Pencil,
+  Shapes,
+  Trash2,
+  UserPlus,
+  Wallet,
+} from 'lucide-react'
+import type { LucideIcon } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ConfirmDialog } from '@/molecules/ConfirmDialog'
+import { Badge } from '@/atoms/badge'
+import { Button } from '@/atoms/button'
+import { Card } from '@/atoms/card'
+import { Input } from '@/atoms/input'
+import { Select } from '@/atoms/select'
+import { Switch } from '@/atoms/switch'
+import { CURRENCIES } from '@/constants/payments'
+import { BudgetSheet } from '@/organisms/budget/BudgetSheet'
+import { expensesToCsv, downloadFile } from '@/pages/profile/lib/csv'
+import { monthKey, monthLabel } from '@/shared/lib/dates'
+import { formatMoney } from '@/shared/lib/money'
+import { isApiEnabled } from '@/shared/services/api/client'
+import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
+import { subscribeToPush } from '@/pages/profile/services/subscribe'
+import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
+import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
+import { toast } from '@/shared/stores/useToastStore'
+import type { NotificationPrefs, Theme } from '@/types'
+
+function Row({
+  icon: Icon,
+  label,
+  detail,
+  onClick,
+  right,
+  danger,
+}: {
+  icon: LucideIcon
+  label: string
+  detail?: string
+  onClick?: () => void
+  right?: ReactNode
+  danger?: boolean
+}) {
+  const content = (
+    <>
+      <span
+        className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${danger ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}
+      >
+        <Icon className="size-4.5" />
+      </span>
+      <span className="min-w-0 flex-1 text-left">
+        <span className={`block text-[14px] font-medium ${danger ? 'text-destructive' : ''}`}>
+          {label}
+        </span>
+        {detail && <span className="block truncate text-[12px] text-muted-foreground">{detail}</span>}
+      </span>
+      {right ?? <ChevronRight className="size-4 text-muted-foreground" />}
+    </>
+  )
+  return onClick ? (
+    <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40">
+      {content}
+    </button>
+  ) : (
+    <div className="flex w-full items-center gap-3 px-4 py-3">{content}</div>
+  )
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section aria-label={title}>
+      <h2 className="mb-1.5 px-1 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
+        {title}
+      </h2>
+      <Card className="divide-y divide-border/60 overflow-hidden p-0">{children}</Card>
+    </section>
+  )
+}
+
+const NOTIFICATION_ROWS: {
+  key: Exclude<keyof NotificationPrefs, 'pushSubscription'>
+  label: string
+  detail: string
+}[] = [
+  { key: 'morningDigest', label: 'Morning safe-spend message', detail: "Today's allowance, every morning" },
+  { key: 'dailyReminder', label: 'Daily logging reminder', detail: 'If nothing is logged by evening' },
+  { key: 'threshold80', label: '80% budget alert', detail: 'Early heads-up' },
+  { key: 'threshold90', label: '90% budget alert', detail: 'Time to slow down' },
+  { key: 'threshold100', label: '100% budget alert', detail: 'Budget fully used' },
+]
+
+export default function ProfilePage() {
+  const auth = useAuthStore()
+  const name = displayName(auth)
+  const currency = useSettingsStore((s) => s.currency)
+  const theme = useSettingsStore((s) => s.theme)
+  const notifications = useSettingsStore((s) => s.notifications)
+  const { setCurrency, setTheme, setNotifications } = useSettingsStore.getState()
+  const budget = useDataStore((s) => s.budgets[monthKey(new Date())])
+  const expenses = useDataStore((s) => s.expenses)
+  const categories = useDataStore((s) => s.categories)
+
+  const [budgetOpen, setBudgetOpen] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const [resetConfirmText, setResetConfirmText] = useState('')
+  const [editingName, setEditingName] = useState(false)
+  const [nameDraft, setNameDraft] = useState(name)
+  const [nameError, setNameError] = useState('')
+  const navigate = useNavigate()
+
+  const initials = name
+    .split(' ')
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
+
+  const exportCsv = () => {
+    if (expenses.length === 0) {
+      toast('Nothing to export yet', 'default')
+      return
+    }
+    const sorted = expenses.slice().sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
+    downloadFile(expensesToCsv(sorted, categories), `safespend-${format(new Date(), 'yyyy-MM-dd')}.csv`)
+    toast(`Exported ${expenses.length} expenses`, 'success')
+  }
+
+  const exportRemote = async (fileFormat: 'xlsx' | 'pdf') => {
+    try {
+      const blob = await exportApi.download(fileFormat)
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `safespend-${format(new Date(), 'yyyy-MM-dd')}.${fileFormat}`
+      a.click()
+      URL.revokeObjectURL(url)
+      toast(`Exported as ${fileFormat.toUpperCase()}`, 'success')
+    } catch {
+      toast('Export failed — are you logged in with the API connected?', 'error')
+    }
+  }
+
+  const onNotificationsToggle = async (enabled: boolean) => {
+    setNotifications({ enabled })
+    if (enabled && auth.mode === 'authenticated' && isApiEnabled) {
+      const result = await subscribeToPush()
+      if (!result.ok) {
+        const message = {
+          unsupported: "This browser doesn't support push notifications",
+          denied: 'Allow notifications in your browser to get budget alerts',
+          'server-error': "Couldn't set up notifications — try again in a bit",
+          'local-only': "Saved on this device but couldn't sync to your account — try again",
+        }[result.reason]
+        toast(message, 'default')
+      }
+    }
+  }
+
+  const sendTestNotification = async () => {
+    try {
+      await meApi.sendTestNotification()
+      toast('Test notification sent — check your device', 'success')
+    } catch {
+      toast('Could not send test notification', 'error')
+    }
+  }
+
+  const saveName = () => {
+    const trimmed = nameDraft.trim()
+    if (!trimmed) {
+      setNameError("Name can't be empty")
+      return
+    }
+    auth.setGuestName(trimmed)
+    setNameError('')
+    setEditingName(false)
+  }
+
+  return (
+    <div className="space-y-5">
+      <Card className="flex items-center gap-4 p-5">
+        <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-xl font-bold text-white">
+          {initials || '?'}
+        </span>
+        <div className="min-w-0 flex-1">
+          {editingName ? (
+            <div>
+              <div className="flex gap-2">
+                <Input
+                  autoFocus
+                  value={nameDraft}
+                  onChange={(e) => {
+                    setNameDraft(e.target.value)
+                    if (nameError) setNameError('')
+                  }}
+                  onKeyDown={(e) => e.key === 'Enter' && saveName()}
+                  aria-label="Your name"
+                  aria-invalid={Boolean(nameError)}
+                  className="h-9"
+                />
+                <Button size="sm" onClick={saveName}>
+                  Save
+                </Button>
+              </div>
+              {nameError && <p className="mt-1 text-[12px] text-destructive">{nameError}</p>}
+            </div>
+          ) : (
+            <button
+              className="flex items-center gap-1.5 text-[18px] font-bold tracking-[-0.01em]"
+              onClick={() => {
+                if (auth.mode !== 'guest') return
+                setNameDraft(name)
+                setNameError('')
+                setEditingName(true)
+              }}
+            >
+              {name}
+              {auth.mode === 'guest' && <Pencil className="size-3.5 text-muted-foreground" />}
+            </button>
+          )}
+          <p className="truncate text-[13px] text-muted-foreground">
+            {auth.mode === 'authenticated' ? auth.user?.email : 'Guest — data lives on this device'}
+          </p>
+        </div>
+        {auth.mode === 'guest' && <Badge variant="muted">Guest</Badge>}
+      </Card>
+
+      <Group title="Budget">
+        <Row
+          icon={Wallet}
+          label={`Budget for ${monthLabel(monthKey(new Date()))}`}
+          detail={budget ? formatMoney(budget.amount, currency) : 'Not set'}
+          onClick={() => setBudgetOpen(true)}
+        />
+        <Row icon={Shapes} label="Categories" detail="Add, edit or recolor" onClick={() => navigate('/categories')} />
+      </Group>
+
+      <Group title="Preferences">
+        <Row
+          icon={Wallet}
+          label="Currency"
+          right={
+            <Select
+              value={currency}
+              onChange={(e) => setCurrency(e.target.value)}
+              aria-label="Currency"
+              className="h-9 w-40"
+            >
+              {CURRENCIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </Select>
+          }
+        />
+        <Row
+          icon={Moon}
+          label="Theme"
+          right={
+            <Select
+              value={theme}
+              onChange={(e) => setTheme(e.target.value as Theme)}
+              aria-label="Theme"
+              className="h-9 w-40"
+            >
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </Select>
+          }
+        />
+      </Group>
+
+      <Group title="Notifications">
+        <Row
+          icon={Bell}
+          label="Enable notifications"
+          detail="Master switch for all alerts"
+          right={
+            <Switch
+              checked={notifications.enabled}
+              onCheckedChange={(v) => {
+                void onNotificationsToggle(v)
+              }}
+              aria-label="Enable notifications"
+            />
+          }
+        />
+        {notifications.enabled &&
+          NOTIFICATION_ROWS.map((r) => (
+            <Row
+              key={r.key}
+              icon={Bell}
+              label={r.label}
+              detail={r.detail}
+              right={
+                <Switch
+                  checked={notifications[r.key]}
+                  onCheckedChange={(v) => setNotifications({ [r.key]: v })}
+                  aria-label={r.label}
+                />
+              }
+            />
+          ))}
+        {notifications.enabled && isApiEnabled && auth.mode === 'authenticated' && (
+          <Row
+            icon={Bell}
+            label="Send test notification"
+            detail="Confirms your device is receiving push"
+            onClick={() => void sendTestNotification()}
+            right={<ChevronRight className="size-4 text-muted-foreground" />}
+          />
+        )}
+      </Group>
+
+      <Group title="Data">
+        <Row
+          icon={Download}
+          label="Export as CSV"
+          detail={`${expenses.length} expenses — opens in Excel/Sheets`}
+          onClick={exportCsv}
+        />
+        {isApiEnabled && auth.mode === 'authenticated' && (
+          <>
+            <Row
+              icon={Download}
+              label="Export as Excel"
+              detail="Download .xlsx from your account"
+              onClick={() => void exportRemote('xlsx')}
+            />
+            <Row
+              icon={Download}
+              label="Export as PDF"
+              detail="Printable expense report"
+              onClick={() => void exportRemote('pdf')}
+            />
+          </>
+        )}
+        <Row
+          icon={Trash2}
+          label="Reset all data"
+          detail="Deletes every expense, category and budget on this device"
+          danger
+          onClick={() => setResetOpen(true)}
+        />
+      </Group>
+
+      <Group title="Account">
+        {auth.mode === 'guest' ? (
+          <>
+            <Row
+              icon={UserPlus}
+              label="Create an account"
+              detail="Back up and sync your data across devices"
+              onClick={() => navigate('/register')}
+            />
+            <Row icon={LogOut} label="Log in" detail="Already have an account?" onClick={() => navigate('/login')} />
+          </>
+        ) : (
+          <>
+            <Row
+              icon={KeyRound}
+              label="Change password"
+              detail="Sends a reset link to your email"
+              onClick={() => navigate('/forgot-password', { state: { email: auth.user?.email } })}
+            />
+            <Row
+              icon={LogOut}
+              label="Log out"
+              danger
+              onClick={() => {
+                void authApi.logout()
+                auth.logout()
+                navigate('/welcome', { replace: true })
+              }}
+            />
+          </>
+        )}
+      </Group>
+
+      <p className="pb-2 text-center text-[11px] tracking-[0.01em] text-muted-foreground">
+        SafeSpend · offline-first PWA · v0.1.0
+      </p>
+
+      <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} />
+      <ConfirmDialog
+        open={resetOpen}
+        onOpenChange={(o) => {
+          setResetOpen(o)
+          if (!o) setResetConfirmText('')
+        }}
+        title="Reset all data?"
+        description={
+          <>
+            Every expense, custom category and budget on this device will be permanently deleted.
+            This can't be undone. Type <span className="font-semibold text-foreground">DELETE</span> to
+            confirm.
+            <Input
+              autoFocus
+              value={resetConfirmText}
+              onChange={(e) => setResetConfirmText(e.target.value)}
+              aria-label="Type DELETE to confirm"
+              className="mt-3 h-9"
+            />
+          </>
+        }
+        confirmLabel="Reset everything"
+        confirmDisabled={resetConfirmText !== 'DELETE'}
+        onConfirm={() => {
+          useDataStore.getState().resetAll()
+          setResetConfirmText('')
+          toast('All data cleared', 'success')
+          navigate('/setup', { replace: true })
+        }}
+      />
+    </div>
+  )
+}

@@ -1,0 +1,65 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect } from 'react'
+import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { BottomNav } from '@/molecules/BottomNav'
+import { OfflineBanner } from '@/molecules/OfflineBanner'
+import { SyncBadge } from '@/molecules/SyncBadge'
+import { ExpenseDetailsSheet } from '@/organisms/expenses/ExpenseDetailsSheet'
+import { ExpenseFormSheet } from '@/organisms/expenses/ExpenseFormSheet'
+import { monthKey } from '@/shared/lib/dates'
+import { isApiEnabled } from '@/shared/services/api/client'
+import { useAuthStore } from '@/shared/stores/useAuthStore'
+import { useDataStore } from '@/shared/stores/useDataStore'
+import { useUiStore } from '@/shared/stores/useUiStore'
+
+export default function AppShell() {
+  const mode = useAuthStore((s) => s.mode)
+  const hasBudget = useDataStore((s) => Boolean(s.budgets[monthKey(new Date())]))
+  const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
+  const [params, setParams] = useSearchParams()
+  const location = useLocation()
+  const reduceMotion = useReducedMotion()
+
+  // PWA shortcut: "/?add=1" jumps straight into logging an expense
+  useEffect(() => {
+    if (params.get('add') === '1') {
+      setParams({}, { replace: true })
+      openExpenseSheet()
+    }
+  }, [params, setParams, openExpenseSheet])
+
+  if (mode === 'anonymous') return <Navigate to="/welcome" replace />
+  if (!hasBudget) return <Navigate to="/setup" replace />
+
+  return (
+    <div className="mx-auto flex min-h-dvh max-w-md flex-col">
+      <div className="app-ambient" aria-hidden="true">
+        <div className="app-ambient-blob -top-24 -right-20 h-72 w-72 bg-primary/60" />
+        <div className="app-ambient-blob top-1/3 -left-28 h-80 w-80 bg-muted-foreground" />
+        <div className="app-ambient-blob -bottom-16 right-1/4 h-64 w-64 bg-muted-foreground/80" />
+      </div>
+      <OfflineBanner />
+      {isApiEnabled && <SyncBadge />}
+      <main className="flex-1 px-4 pt-4 pb-28">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={location.pathname}
+            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+            transition={
+              reduceMotion
+                ? { duration: 0.12 }
+                : { type: 'spring', bounce: 0, duration: 0.32 }
+            }
+          >
+            <Outlet />
+          </motion.div>
+        </AnimatePresence>
+      </main>
+      <BottomNav onAdd={() => openExpenseSheet()} />
+      <ExpenseFormSheet />
+      <ExpenseDetailsSheet />
+    </div>
+  )
+}

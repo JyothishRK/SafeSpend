@@ -1,11 +1,11 @@
 import { useEffect } from 'react'
 import { RouterProvider } from 'react-router-dom'
-import { Toaster } from '@/components/shared/Toaster'
-import { monthKey } from '@/lib/dates'
-import { initSync } from '@/services/sync/outbox'
-import { processDueRecurringRules } from '@/services/recurring/process'
-import { useDataStore } from '@/stores/useDataStore'
-import { applyTheme, useSettingsStore } from '@/stores/useSettingsStore'
+import { Toaster } from '@/molecules/Toaster'
+import { monthKey } from '@/shared/lib/dates'
+import { initSync } from '@/shared/services/sync/outbox'
+import { processDueRecurringRules } from '@/app/recurring/process'
+import { useDataStore } from '@/shared/stores/useDataStore'
+import { applyTheme, useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { router } from './routes'
 
 /** New month with no budget yet → carry forward the most recent amount. */

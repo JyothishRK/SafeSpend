@@ -41,9 +41,21 @@ activate without UI changes.
 ## Stack
 
 React 18 · TypeScript · Vite 6 · Tailwind v4 · shadcn-style UI (Radix + CVA) ·
-React Router 7 · Zustand 5 (persisted, source of truth) · TanStack Query 5 ·
-Axios · Zod + React Hook Form · Recharts · Lucide · date-fns ·
-vite-plugin-pwa (Workbox).
+React Router 7 · Zustand 5 (persisted, source of truth) · Axios · Zod +
+React Hook Form · Recharts · Lucide · date-fns · vite-plugin-pwa (Workbox) ·
+Vitest + React Testing Library · Playwright · ESLint (with import-boundary
+enforcement for the atomic-design folder layout — see docs/03).
+
+## Testing
+
+```bash
+npm run lint       # ESLint, incl. atomic-design tier-boundary enforcement
+npm run typecheck  # tsc -b --noEmit
+npm run test        # Vitest unit/component tests
+npm run test:e2e   # Playwright E2E — critical user flows
+```
+
+CI runs all of the above on every push/PR to `main` (`.github/workflows/ci.yml`).
 
 ## Documentation
 

@@ -1,8 +1,8 @@
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   plugins: [
@@ -52,7 +52,15 @@ export default defineConfig({
     }),
   ],
   resolve: {
-    alias: { '@': path.resolve(__dirname, 'src') },
+    alias: {
+      '@/atoms': path.resolve(__dirname, 'src/atoms'),
+      '@/molecules': path.resolve(__dirname, 'src/molecules'),
+      '@/organisms': path.resolve(__dirname, 'src/organisms'),
+      '@/templates': path.resolve(__dirname, 'src/templates'),
+      '@/pages': path.resolve(__dirname, 'src/pages'),
+      '@/shared': path.resolve(__dirname, 'src/shared'),
+      '@': path.resolve(__dirname, 'src'),
+    },
   },
   build: {
     rollupOptions: {
@@ -63,5 +71,11 @@ export default defineConfig({
         },
       },
     },
+  },
+  test: {
+    environment: 'jsdom',
+    globals: true,
+    setupFiles: ['./src/test/setup.ts'],
+    exclude: ['e2e/**', '**/node_modules/**', 'server/**'],
   },
 })

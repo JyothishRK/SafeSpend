@@ -1,0 +1,303 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
+import type { Budget, Category, Expense, OutboxOp, RecurringFrequency, RecurringRule } from '@/types'
+import { initialNextRun } from '@/shared/lib/recurring'
+import { isApiEnabled } from '@/shared/services/api/client'
+import { recurringApi } from '@/shared/services/api/endpoints'
+
+export type ExpenseInput = Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>
+export type CategoryInput = Omit<Category, 'id' | 'isDefault' | 'sortOrder'>
+
+/** Rows as returned by GET /sync — soft-deleted rows carry deletedAt. */
+export interface RemoteSnapshot {
+  expenses: (Expense & { deletedAt?: string | null })[]
+  categories: (Category & { deletedAt?: string | null })[]
+  budgets: Budget[]
+  recurringRules?: (RecurringRule & { deletedAt?: string | null })[]
+  serverTime: string
+}
+
+interface DataState {
+  expenses: Expense[]
+  categories: Category[]
+  /** keyed "yyyy-MM" */
+  budgets: Record<string, Budget>
+  recurringRules: RecurringRule[]
+  /** offline sync queue — drained by services/sync when API mode is active */
+  outbox: OutboxOp[]
+  /** serverTime of the last successful pull (delta-sync watermark) */
+  lastSyncAt: string | null
+
+  addExpense: (input: ExpenseInput) => Expense
+  updateExpense: (id: string, patch: Partial<ExpenseInput>) => void
+  deleteExpense: (id: string) => void
+  addCategory: (input: CategoryInput) => Category
+  updateCategory: (id: string, patch: Partial<CategoryInput>) => void
+  deleteCategory: (id: string) => void
+  setBudget: (month: string, amount: number) => void
+  addRecurringRule: (input: {
+    amount: number
+    title: string
+    note?: string
+    categoryId: string
+    paymentMethod: Expense['paymentMethod']
+    merchant?: string
+    frequency: RecurringFrequency
+    interval?: number
+  }) => RecurringRule
+  updateRecurringRule: (
+    id: string,
+    patch: Partial<{
+      amount: number
+      title: string
+      note?: string
+      categoryId: string
+      paymentMethod: Expense['paymentMethod']
+      merchant?: string
+      frequency: RecurringFrequency
+      interval: number
+    }>,
+  ) => void
+  deleteRecurringRule: (id: string) => void
+  clearOutbox: (opIds: string[]) => void
+  /** Drop the entire outbox — used after guest upgrade bulk-imports data. */
+  flushOutbox: () => void
+  mergeRemote: (remote: RemoteSnapshot) => void
+  resetAll: () => void
+}
+
+const uuid = () => crypto.randomUUID()
+const nowIso = () => new Date().toISOString()
+
+function op(entity: OutboxOp['entity'], kind: OutboxOp['op'], payload: unknown): OutboxOp {
+  return { opId: uuid(), entity, op: kind, payload, ts: nowIso() }
+}
+
+export const useDataStore = create<DataState>()(
+  persist(
+    (set) => ({
+      expenses: [],
+      categories: DEFAULT_CATEGORIES,
+      budgets: {},
+      recurringRules: [],
+      outbox: [],
+      lastSyncAt: null,
+
+      addExpense: (input) => {
+        const expense: Expense = { ...input, id: uuid(), createdAt: nowIso(), updatedAt: nowIso() }
+        set((s) => ({
+          expenses: [expense, ...s.expenses],
+          outbox: [...s.outbox, op('expense', 'create', expense)],
+        }))
+        return expense
+      },
+
+      updateExpense: (id, patch) =>
+        set((s) => {
+          const expenses = s.expenses.map((e) =>
+            e.id === id ? { ...e, ...patch, updatedAt: nowIso() } : e,
+          )
+          const updated = expenses.find((e) => e.id === id)
+          return {
+            expenses,
+            outbox: updated ? [...s.outbox, op('expense', 'update', updated)] : s.outbox,
+          }
+        }),
+
+      deleteExpense: (id) =>
+        set((s) => ({
+          expenses: s.expenses.filter((e) => e.id !== id),
+          outbox: [...s.outbox, op('expense', 'delete', { id })],
+        })),
+
+      addCategory: (input) => {
+        const category: Category = {
+          ...input,
+          id: uuid(),
+          isDefault: false,
+          sortOrder: Date.now(),
+        }
+        set((s) => ({
+          categories: [...s.categories, category],
+          outbox: [...s.outbox, op('category', 'create', category)],
+        }))
+        return category
+      },
+
+      updateCategory: (id, patch) =>
+        set((s) => ({
+          categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
+          outbox: [...s.outbox, op('category', 'update', { id, ...patch })],
+        })),
+
+      // Deleting reassigns that category's expenses to "Others" (recreated if missing)
+      deleteCategory: (id) =>
+        set((s) => {
+          if (id === FALLBACK_CATEGORY_ID) return s
+          let categories = s.categories.filter((c) => c.id !== id)
+          if (!categories.some((c) => c.id === FALLBACK_CATEGORY_ID)) {
+            categories = [...categories, DEFAULT_CATEGORIES.find((c) => c.id === FALLBACK_CATEGORY_ID)!]
+          }
+          return {
+            categories,
+            expenses: s.expenses.map((e) =>
+              e.categoryId === id ? { ...e, categoryId: FALLBACK_CATEGORY_ID, updatedAt: nowIso() } : e,
+            ),
+            outbox: [...s.outbox, op('category', 'delete', { id })],
+          }
+        }),
+
+      setBudget: (month, amount) =>
+        set((s) => ({
+          budgets: { ...s.budgets, [month]: { month, amount, updatedAt: nowIso() } },
+          outbox: [...s.outbox, op('budget', 'update', { month, amount })],
+        })),
+
+      addRecurringRule: (input) => {
+        const interval = input.interval ?? 1
+        const rule: RecurringRule = {
+          id: uuid(),
+          amount: input.amount,
+          title: input.title,
+          note: input.note,
+          categoryId: input.categoryId,
+          paymentMethod: input.paymentMethod,
+          merchant: input.merchant,
+          frequency: input.frequency,
+          interval,
+          nextRunAt: initialNextRun(input.frequency, interval).toISOString(),
+          active: true,
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        }
+        set((s) => ({ recurringRules: [...s.recurringRules, rule] }))
+        if (isApiEnabled) {
+          void recurringApi.create({
+            amount: rule.amount,
+            title: rule.title,
+            note: rule.note,
+            categoryId: rule.categoryId,
+            paymentMethod: rule.paymentMethod,
+            merchant: rule.merchant,
+            frequency: rule.frequency,
+            interval: rule.interval,
+          }).catch(() => {})
+        }
+        return rule
+      },
+
+      updateRecurringRule: (id, patch) => {
+        set((s) => ({
+          recurringRules: s.recurringRules.map((r) => {
+            if (r.id !== id) return r
+            const frequency = patch.frequency ?? r.frequency
+            const interval = patch.interval ?? r.interval
+            const frequencyChanged = patch.frequency !== undefined || patch.interval !== undefined
+            return {
+              ...r,
+              ...patch,
+              frequency,
+              interval,
+              nextRunAt: frequencyChanged
+                ? initialNextRun(frequency, interval, r.dayOfWeek, r.dayOfMonth).toISOString()
+                : r.nextRunAt,
+              updatedAt: nowIso(),
+            }
+          }),
+        }))
+        if (isApiEnabled) {
+          void recurringApi.update(id, patch).catch(() => {})
+        }
+      },
+
+      deleteRecurringRule: (id) => {
+        set((s) => ({ recurringRules: s.recurringRules.filter((r) => r.id !== id) }))
+        if (isApiEnabled) {
+          void recurringApi.remove(id).catch(() => {})
+        }
+      },
+
+      clearOutbox: (opIds) =>
+        set((s) => ({ outbox: s.outbox.filter((o) => !opIds.includes(o.opId)) })),
+
+      flushOutbox: () => set({ outbox: [] }),
+
+      /**
+       * Merge a server delta pull. The outbox is always pushed before pulling,
+       * so server rows win: replace/insert by id, drop soft-deleted rows,
+       * keep local rows the server didn't mention.
+       */
+      mergeRemote: (remote) =>
+        set((s) => {
+          const expenseById = new Map(s.expenses.map((e) => [e.id, e]))
+          for (const row of remote.expenses) {
+            if (row.deletedAt) expenseById.delete(row.id)
+            else {
+              const { deletedAt: _d, ...rest } = row
+              expenseById.set(row.id, {
+                ...rest,
+                note: rest.note ?? undefined,
+                merchant: rest.merchant ?? undefined,
+                location: rest.location ?? undefined,
+              })
+            }
+          }
+          const categoryById = new Map(s.categories.map((c) => [c.id, c]))
+          for (const row of remote.categories) {
+            if (row.deletedAt) categoryById.delete(row.id)
+            else
+              categoryById.set(row.id, {
+                id: row.id,
+                name: row.name,
+                icon: row.icon,
+                color: row.color,
+                isDefault: row.isDefault,
+                sortOrder: row.sortOrder,
+              })
+          }
+          const budgets = { ...s.budgets }
+          for (const b of remote.budgets) {
+            budgets[b.month] = { month: b.month, amount: b.amount, updatedAt: b.updatedAt }
+          }
+          const ruleById = new Map(s.recurringRules.map((r) => [r.id, r]))
+          for (const row of remote.recurringRules ?? []) {
+            if (row.deletedAt) ruleById.delete(row.id)
+            else {
+              const { deletedAt: _d, ...rest } = row
+              ruleById.set(row.id, {
+                ...rest,
+                note: rest.note ?? undefined,
+                merchant: rest.merchant ?? undefined,
+                lastRunAt: rest.lastRunAt ?? undefined,
+                dayOfWeek: rest.dayOfWeek ?? undefined,
+                dayOfMonth: rest.dayOfMonth ?? undefined,
+              })
+            }
+          }
+          return {
+            expenses: [...expenseById.values()].sort((a, b) =>
+              b.occurredAt.localeCompare(a.occurredAt),
+            ),
+            categories: [...categoryById.values()].sort((a, b) => a.sortOrder - b.sortOrder),
+            budgets,
+            recurringRules: [...ruleById.values()].sort((a, b) =>
+              a.nextRunAt.localeCompare(b.nextRunAt),
+            ),
+            lastSyncAt: remote.serverTime,
+          }
+        }),
+
+      resetAll: () =>
+        set({
+          expenses: [],
+          categories: DEFAULT_CATEGORIES,
+          budgets: {},
+          recurringRules: [],
+          outbox: [],
+          lastSyncAt: null,
+        }),
+    }),
+    { name: 'safespend-data' },
+  ),
+)
