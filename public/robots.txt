@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /calendar
+Disallow: /analytics
+Disallow: /categories
+Disallow: /search
+Disallow: /profile
+Disallow: /setup
+
+Sitemap: https://safespend-1.onrender.com/sitemap.xml

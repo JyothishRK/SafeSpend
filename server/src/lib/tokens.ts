@@ -9,7 +9,7 @@ export interface AccessPayload {
 
 export function signAccessToken(payload: AccessPayload): string {
   // HS256 in dev; swap to RS256 key pair for multi-service production
-  return jwt.sign(payload, env.jwtSecret, { expiresIn: '15m' })
+  return jwt.sign(payload, env.jwtSecret, { expiresIn: '14d' })
 }
 
 export function verifyAccessToken(token: string): AccessPayload {

@@ -20,7 +20,6 @@ export const env = {
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
   jwtSecret: required('JWT_SECRET'),
-  accessTokenTtl: '15m',
   refreshTokenTtlMs: 30 * 24 * 60 * 60 * 1000, // 30 days
   resetTokenTtlMs: 60 * 60 * 1000, // 1 hour
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY,

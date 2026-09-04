@@ -11,6 +11,8 @@
     "db:push": "prisma db push",
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "test:e2e": "node scripts/e2e.mjs",
     "vapid:generate": "web-push generate-vapid-keys"
   },
@@ -20,6 +22,7 @@
     "cors": "^2.8.5",
     "exceljs": "^4.4.0",
     "express": "^5.0.1",
+    "helmet": "^8.3.0",
     "jsonwebtoken": "^9.0.2",
     "node-cron": "^4.6.0",
     "pdfkit": "^0.19.1",
@@ -36,6 +39,7 @@
     "@types/web-push": "^3.6.4",
     "prisma": "^6.1.0",
     "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^3.2.7"
   }
 }

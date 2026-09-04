@@ -4,6 +4,7 @@ import { Toaster } from '@/molecules/Toaster'
 import { monthKey } from '@/shared/lib/dates'
 import { initSync } from '@/shared/services/sync/outbox'
 import { processDueRecurringRules } from '@/app/recurring/process'
+import { ErrorBoundary } from '@/app/ErrorBoundary'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { applyTheme, useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { router } from './routes'
@@ -40,9 +41,9 @@ export default function App() {
   }, [])
 
   return (
-    <>
+    <ErrorBoundary>
       <RouterProvider router={router} />
       <Toaster />
-    </>
+    </ErrorBoundary>
   )
 }
