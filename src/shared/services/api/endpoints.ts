@@ -43,7 +43,12 @@ export const authApi = {
     name: string
     email: string
     password: string
-    snapshot: { expenses: Expense[]; categories: Category[]; budgets: Budget[] }
+    snapshot: {
+      expenses: Expense[]
+      categories: Category[]
+      budgets: Budget[]
+      recurringRules: RecurringRule[]
+    }
   }) {
     requireApi()
     const res = await api.post<{ data: AuthResponse }>('/auth/guest/upgrade', input)
@@ -100,10 +105,9 @@ export const syncApi = {
   /** Replay the offline outbox — creates are idempotent on client UUIDs. */
   async pushBatch(operations: OutboxOp[]) {
     requireApi()
-    const res = await api.post<{ data: { results: { opId: string; ok: boolean }[] } }>(
-      '/expenses/batch',
-      { operations },
-    )
+    const res = await api.post<{
+      data: { results: { opId: string; ok: boolean; error?: string }[] }
+    }>('/expenses/batch', { operations })
     return res.data.data.results
   },
   /** Delta pull: all rows (incl. soft-deleted) changed since `since`. */

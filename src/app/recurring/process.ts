@@ -1,8 +1,13 @@
 import { advanceNextRun } from '@/shared/lib/recurring'
+import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 
 /** Materialize due recurring rules into local expenses (guest + offline). */
 export function processDueRecurringRules(): number {
+  // Accounts get their rules materialized by the server job — running here too
+  // would double-post every occurrence on each device.
+  if (useAuthStore.getState().mode === 'authenticated') return 0
+
   const { recurringRules, addExpense } = useDataStore.getState()
   const now = new Date()
   let created = 0

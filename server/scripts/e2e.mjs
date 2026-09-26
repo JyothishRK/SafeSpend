@@ -123,6 +123,74 @@ async function run() {
   })
   assert(batch.status === 200 && batch.json?.data?.results?.every((r) => r.ok), 'POST /expenses/batch')
 
+  // Batch sync — recurring rules travel through the same outbox as expenses
+  const ruleId = randomUUID()
+  const rulePayload = {
+    id: ruleId,
+    amount: 45_000,
+    title: 'Batch Rent',
+    categoryId,
+    paymentMethod: 'netbanking',
+    frequency: 'monthly',
+    interval: 1,
+    dayOfMonth: 5,
+    nextRunAt: '2026-08-05T00:00:00.000Z',
+    active: true,
+    updatedAt: '2026-07-07T10:00:00.000Z',
+  }
+  const ruleBatch = await req('POST', '/expenses/batch', {
+    operations: [
+      {
+        opId: randomUUID(),
+        entity: 'recurringRule',
+        op: 'create',
+        payload: rulePayload,
+        ts: new Date().toISOString(),
+      },
+    ],
+  })
+  assert(
+    ruleBatch.status === 200 && ruleBatch.json?.data?.results?.[0]?.ok,
+    'POST /expenses/batch (recurringRule create)',
+  )
+
+  // A stale update loses to the stored row (LWW on updatedAt)
+  const staleBatch = await req('POST', '/expenses/batch', {
+    operations: [
+      {
+        opId: randomUUID(),
+        entity: 'recurringRule',
+        op: 'update',
+        payload: { ...rulePayload, title: 'Stale Rent', updatedAt: '2026-07-01T00:00:00.000Z' },
+        ts: new Date().toISOString(),
+      },
+    ],
+  })
+  const afterStale = await req('GET', '/recurring')
+  assert(
+    staleBatch.json?.data?.results?.[0]?.ok &&
+      afterStale.json?.data?.rules?.find((r) => r.id === ruleId)?.title === 'Batch Rent',
+    'batch recurringRule update is last-write-wins on updatedAt',
+  )
+
+  // A poison op reports its own failure without blocking the rest of the batch
+  const poisonBatch = await req('POST', '/expenses/batch', {
+    operations: [
+      {
+        opId: 'poison-op',
+        entity: 'recurringRule',
+        op: 'create',
+        payload: { ...rulePayload, id: randomUUID(), categoryId: 'does-not-exist' },
+        ts: new Date().toISOString(),
+      },
+    ],
+  })
+  assert(
+    poisonBatch.json?.data?.results?.[0]?.ok === false &&
+      /Category not found/.test(poisonBatch.json?.data?.results?.[0]?.error ?? ''),
+    'batch reports per-op validation error (client parks it)',
+  )
+
   // Delta sync
   const sync1 = await req('GET', '/sync')
   assert(sync1.status === 200 && sync1.json?.data?.serverTime, 'GET /sync (full pull)')
@@ -153,17 +221,28 @@ async function run() {
   assert(xlsxRes.ok && xlsxRes.headers.get('content-type')?.includes('spreadsheet'), 'GET /export?format=xlsx')
 
   // Recurring rules
-  const recurPost = await req('POST', '/recurring', {
+  const recurBody = {
     amount: 9999,
     title: 'Netflix',
     categoryId,
     paymentMethod: 'card',
     frequency: 'monthly',
     interval: 1,
-  })
+  }
+  const recurPost = await req('POST', '/recurring', recurBody)
   assert(recurPost.status === 201 && recurPost.json?.data?.rule?.id, 'POST /recurring')
   const recurList = await req('GET', '/recurring')
   assert(recurList.status === 200 && recurList.json?.data?.rules?.length >= 1, 'GET /recurring')
+
+  // Client-supplied id makes the create idempotent
+  const clientRuleId = randomUUID()
+  const recurWithId = await req('POST', '/recurring', { ...recurBody, id: clientRuleId })
+  assert(
+    recurWithId.status === 201 && recurWithId.json?.data?.rule?.id === clientRuleId,
+    'POST /recurring honours a client id',
+  )
+  const recurReplay = await req('POST', '/recurring', { ...recurBody, id: clientRuleId })
+  assert(recurReplay.status === 200, 'POST /recurring idempotent replay → 200')
 
   // Refresh token rotation
   const oldCookie = cookies
@@ -201,11 +280,45 @@ async function run() {
           { id: guestCat, name: 'Food', icon: 'utensils', color: 'orange', isDefault: true, sortOrder: 0 },
         ],
         budgets: [{ month: '2026-07', amount: 300_000 }],
+        recurringRules: [
+          {
+            id: randomUUID(),
+            amount: 120_000,
+            title: 'Guest Rent',
+            categoryId: guestCat,
+            paymentMethod: 'netbanking',
+            frequency: 'monthly',
+            interval: 1,
+            dayOfMonth: 1,
+            nextRunAt: '2026-08-01T00:00:00.000Z',
+            active: true,
+            createdAt: '2026-07-06T08:00:00.000Z',
+            updatedAt: '2026-07-06T08:00:00.000Z',
+          },
+          {
+            // Orphan category → dropped, exactly like expenses
+            id: randomUUID(),
+            amount: 500,
+            title: 'Orphan Rule',
+            categoryId: 'cat-missing',
+            paymentMethod: 'cash',
+            frequency: 'daily',
+            interval: 1,
+            nextRunAt: '2026-08-01T00:00:00.000Z',
+            active: true,
+            createdAt: '2026-07-06T08:00:00.000Z',
+            updatedAt: '2026-07-06T08:00:00.000Z',
+          },
+        ],
       },
     },
     false,
   )
   assert(upgrade.status === 201 && upgrade.json?.data?.imported?.expenses === 1, 'POST /auth/guest/upgrade')
+  assert(
+    upgrade.json?.data?.imported?.recurringRules === 1,
+    'guest upgrade imports recurring rules and drops orphaned ones',
+  )
 
   // Logout
   const logout = await req('POST', '/auth/logout', null, false)

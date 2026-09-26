@@ -1,0 +1,31 @@
+/**
+ * Account-scoped device storage (docs/designs/durable-ledger-outbox-harden.md §1).
+ *
+ * `safespend-data` is a single unnamespaced store, so attaching a session for a
+ * *different* account has to clear it first — otherwise one person's expenses
+ * would drain into another's ledger. Logging out never wipes: the data stays
+ * bound to `lastUserId` so the same user keeps their device data (and any
+ * undrained outbox) when they come back.
+ */
+import { useAuthStore } from '@/shared/stores/useAuthStore'
+import { useDataStore } from '@/shared/stores/useDataStore'
+
+/**
+ * Call immediately *before* `setSession`. Returns true when the local ledger
+ * was wiped, so callers know a full pull is needed.
+ *
+ * @param opts.guestUpgrade The guest's data was just imported server-side, so
+ * it belongs to this account already — keeping it avoids a pointless round-trip.
+ */
+export function prepareForAccount(
+  userId: string,
+  opts?: { guestUpgrade?: boolean },
+): boolean {
+  const { lastUserId, bindLastUserId } = useAuthStore.getState()
+  const keepLocal = opts?.guestUpgrade === true || lastUserId === userId
+
+  // resetAll() also clears lastSyncAt, so the next sync pulls the full ledger.
+  if (!keepLocal) useDataStore.getState().resetAll()
+  bindLastUserId(userId)
+  return !keepLocal
+}

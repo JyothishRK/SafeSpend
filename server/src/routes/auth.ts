@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
@@ -33,6 +34,7 @@ const snapshotSchema = z.object({
       merchant: z.string().optional(),
       location: z.string().optional(),
       isRecurring: z.boolean(),
+      recurringRuleId: z.string().optional(),
       createdAt: z.string().datetime(),
       updatedAt: z.string().datetime(),
     }),
@@ -50,6 +52,28 @@ const snapshotSchema = z.object({
   budgets: z.array(
     z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.number().int().positive() }),
   ),
+  recurringRules: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        amount: z.number().int().positive(),
+        title: z.string().min(1),
+        note: z.string().optional(),
+        categoryId: z.string().min(1),
+        paymentMethod: z.string(),
+        merchant: z.string().optional(),
+        frequency: z.enum(['daily', 'weekly', 'monthly']),
+        interval: z.number().int().min(1).max(12),
+        dayOfWeek: z.number().int().min(0).max(6).optional(),
+        dayOfMonth: z.number().int().min(1).max(31).optional(),
+        nextRunAt: z.string().datetime(),
+        lastRunAt: z.string().datetime().optional(),
+        active: z.boolean(),
+        createdAt: z.string().datetime(),
+        updatedAt: z.string().datetime(),
+      }),
+    )
+    .default([]),
 })
 
 function publicUser(u: { id: string; name: string; email: string }) {
@@ -96,10 +120,12 @@ async function issueSession(
   return signAccessToken({ sub: user.id, email: user.email })
 }
 
-async function createUser(input: z.infer<typeof registerSchema>) {
-  const existing = await prisma.user.findUnique({ where: { email: input.email } })
+/** `db` is the transaction client during guest upgrade so the account and its
+ * imported rows commit together — a failed import must not leave a bare user. */
+async function createUser(input: z.infer<typeof registerSchema>, db: Prisma.TransactionClient = prisma) {
+  const existing = await db.user.findUnique({ where: { email: input.email } })
   if (existing) throw new HttpError('CONFLICT', 'An account with this email already exists')
-  return prisma.user.create({
+  return db.user.create({
     data: {
       name: input.name,
       email: input.email,
@@ -125,7 +151,6 @@ authRouter.post('/register', authLimiter, async (req, res) => {
 // Guest → account: same as register, but imports the device's local data.
 authRouter.post('/guest/upgrade', authLimiter, async (req, res) => {
   const input = registerSchema.extend({ snapshot: snapshotSchema }).parse(req.body)
-  const user = await createUser(input)
   const { snapshot } = input
 
   const categories = snapshot.categories.length
@@ -133,25 +158,41 @@ authRouter.post('/guest/upgrade', authLimiter, async (req, res) => {
     : DEFAULT_CATEGORIES.map((c) => ({ ...c }))
   const categoryIds = new Set(categories.map((c) => c.id))
 
-  const imported = await prisma.$transaction(async (tx) => {
-    await tx.category.createMany({ data: categories.map((c) => ({ ...c, userId: user.id })) })
+  const { user, imported } = await prisma.$transaction(async (tx) => {
+    const created = await createUser(input, tx)
+    await tx.category.createMany({ data: categories.map((c) => ({ ...c, userId: created.id })) })
     const validExpenses = snapshot.expenses.filter((e) => categoryIds.has(e.categoryId))
     await tx.expense.createMany({
       data: validExpenses.map((e) => ({
         ...e,
-        userId: user.id,
+        userId: created.id,
         occurredAt: new Date(e.occurredAt),
         createdAt: new Date(e.createdAt),
         updatedAt: new Date(e.updatedAt),
       })),
     })
     await tx.budget.createMany({
-      data: snapshot.budgets.map((b) => ({ ...b, userId: user.id })),
+      data: snapshot.budgets.map((b) => ({ ...b, userId: created.id })),
+    })
+    const validRules = snapshot.recurringRules.filter((r) => categoryIds.has(r.categoryId))
+    await tx.recurringRule.createMany({
+      data: validRules.map((r) => ({
+        ...r,
+        userId: created.id,
+        nextRunAt: new Date(r.nextRunAt),
+        lastRunAt: r.lastRunAt ? new Date(r.lastRunAt) : null,
+        createdAt: new Date(r.createdAt),
+        updatedAt: new Date(r.updatedAt),
+      })),
     })
     return {
-      expenses: validExpenses.length,
-      categories: categories.length,
-      budgets: snapshot.budgets.length,
+      user: created,
+      imported: {
+        expenses: validExpenses.length,
+        categories: categories.length,
+        budgets: snapshot.budgets.length,
+        recurringRules: validRules.length,
+      },
     }
   })
 

@@ -17,6 +17,10 @@
   --border: #e2e8e6;
   --input: #e2e8e6;
   --ring: #0d9488;
+  /* Charts: accent marks the live/today series and an over-pace signal; ghost is the
+   * comparison series (last week) — recessive enough to read as background. */
+  --chart-accent: #f97316;
+  --chart-ghost: #d3dcd9;
 }
 
 .dark {
@@ -34,6 +38,8 @@
   --border: #262f2c;
   --input: #2c3532;
   --ring: #2dd4bf;
+  --chart-accent: #fb923c;
+  --chart-ghost: #333d3a;
 }
 
 @theme inline {
@@ -51,6 +57,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-accent: var(--chart-accent);
+  --color-chart-ghost: var(--chart-ghost);
 
   --radius-card: 1.5rem;
   --radius-sheet: 1.5rem;

@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect } from 'react'
-import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
 import { BottomNav } from '@/molecules/BottomNav'
 import { OfflineBanner } from '@/molecules/OfflineBanner'
 import { SyncBadge } from '@/molecules/SyncBadge'
@@ -39,6 +39,14 @@ export default function AppShell() {
         <div className="app-ambient-blob -bottom-16 right-1/4 h-64 w-64 bg-muted-foreground/80" />
       </div>
       <OfflineBanner />
+      {mode === 'guest' && (
+        <Link
+          to="/register"
+          className="flex items-center justify-center gap-1.5 bg-warning/10 px-4 py-1.5 text-center text-[12px] font-medium text-warning"
+        >
+          Not backed up — create an account to keep your data
+        </Link>
+      )}
       {isApiEnabled && <SyncBadge />}
       <main className="flex-1 px-4 pt-4 pb-28">
         <AnimatePresence mode="wait">

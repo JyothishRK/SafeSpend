@@ -8,6 +8,8 @@ import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { apiErrorMessage } from '@/shared/services/api/client'
 import { authApi } from '@/shared/services/api/endpoints'
+import { prepareForAccount } from '@/shared/services/sync/identity'
+import { syncWithServer } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { toast } from '@/shared/stores/useToastStore'
 
@@ -30,7 +32,11 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const { user, accessToken } = await authApi.login(v)
+      // Clear any ledger belonging to someone else *before* the session
+      // attaches, so the drain can't upload it into this account.
+      prepareForAccount(user.id)
       useAuthStore.getState().setSession(user, accessToken)
+      void syncWithServer()
       toast(`Welcome back, ${user.name.split(' ')[0]}!`, 'success')
       navigate('/', { replace: true })
     } catch (err) {

@@ -10,15 +10,22 @@ import { isApiEnabled } from '@/shared/services/api/client'
 import { syncApi } from '@/shared/services/api/endpoints'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import type { OutboxOp } from '@/types'
 
 type SyncError = 'network' | 'server' | null
 
 export interface SyncStatus {
   syncing: boolean
   lastError: SyncError
+  /** True for a moment after a clean drain so the badge can flash "Synced". */
+  justSynced: boolean
 }
 
-let status: SyncStatus = { syncing: false, lastError: null }
+/** Coalesce the burst of mutations a single user action can produce. */
+const SYNC_DEBOUNCE_MS = 300
+const SYNCED_FLASH_MS = 1500
+
+let status: SyncStatus = { syncing: false, lastError: null, justSynced: false }
 const listeners = new Set<() => void>()
 
 function setSyncStatus(next: Partial<SyncStatus>) {
@@ -37,11 +44,59 @@ export function getSyncStatusSnapshot(): SyncStatus {
   return status
 }
 
+export const countPending = (outbox: OutboxOp[]) =>
+  outbox.filter((o) => o.status !== 'parked').length
+
+export const countParked = (outbox: OutboxOp[]) =>
+  outbox.filter((o) => o.status === 'parked').length
+
+export const getPendingCount = () => countPending(useDataStore.getState().outbox)
+
+export const getParkedCount = () => countParked(useDataStore.getState().outbox)
+
+/**
+ * Poison ops: the server rejected the payload itself, so replaying it will
+ * fail identically forever. The batch endpoint always answers HTTP 200 with
+ * per-op outcomes, so classification is on the error string. Network / 5xx /
+ * 401 failures reject the whole request instead and stay retryable.
+ */
+const NON_RETRYABLE =
+  /validation|category not found|id conflict|zod|invalid|failed parse|required|aren't allowed|must be|cannot be|unique constraint/i
+
+function isPoison(error: string | undefined): boolean {
+  return Boolean(error && NON_RETRYABLE.test(error))
+}
+
+let flashTimer: ReturnType<typeof setTimeout> | null = null
+
+function flashSynced() {
+  if (flashTimer) clearTimeout(flashTimer)
+  setSyncStatus({ justSynced: true })
+  flashTimer = setTimeout(() => {
+    flashTimer = null
+    setSyncStatus({ justSynced: false })
+  }, SYNCED_FLASH_MS)
+}
+
 async function pushOutbox(): Promise<void> {
-  const { outbox, clearOutbox } = useDataStore.getState()
-  if (outbox.length === 0) return
-  const results = await syncApi.pushBatch(outbox)
-  clearOutbox(results.filter((r) => r.ok).map((r) => r.opId))
+  const { outbox, clearOutbox, parkOutbox } = useDataStore.getState()
+  const pending = outbox.filter((o) => o.status !== 'parked')
+  if (pending.length === 0) return
+
+  const results = await syncApi.pushBatch(pending)
+  const done: string[] = []
+  // Grouped by reason so Sync issues can explain each parked op.
+  const poisoned = new Map<string, string[]>()
+  for (const r of results) {
+    if (r.ok) {
+      done.push(r.opId)
+    } else if (isPoison(r.error)) {
+      const reason = r.error ?? 'failed'
+      poisoned.set(reason, [...(poisoned.get(reason) ?? []), r.opId])
+    }
+  }
+  if (done.length > 0) clearOutbox(done)
+  for (const [reason, opIds] of poisoned) parkOutbox(opIds, reason)
 }
 
 async function pullRemote(): Promise<void> {
@@ -49,6 +104,10 @@ async function pullRemote(): Promise<void> {
   const remote = await syncApi.pull(lastSyncAt)
   mergeRemote(remote)
 }
+
+/** Mutations that landed mid-drain get one more pass once it finishes. */
+let trailingSync = false
+let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
  * Full sync cycle (docs/02 §Sync): replay outbox first, then delta-pull and
@@ -63,12 +122,42 @@ export async function syncWithServer(): Promise<void> {
     await pushOutbox()
     await pullRemote()
     setSyncStatus({ syncing: false, lastError: null })
+    if (getPendingCount() === 0) flashSynced()
   } catch (err) {
     // network/server failure — outbox retained for retry on next trigger
     const isNetworkError =
       !navigator.onLine || err instanceof TypeError || (err as { name?: string })?.name === 'AbortError'
     setSyncStatus({ syncing: false, lastError: isNetworkError ? 'network' : 'server' })
   }
+  if (trailingSync) {
+    trailingSync = false
+    scheduleSync()
+  }
+}
+
+/**
+ * Sync-after-mutation trigger. Debounced so logging an expense (or a recurring
+ * rule materializing several) costs one request, and re-armed if mutations
+ * arrive while a drain is already in flight.
+ */
+export function scheduleSync(): void {
+  if (!isApiEnabled || !navigator.onLine) return
+  if (useAuthStore.getState().mode !== 'authenticated') return
+  if (status.syncing) {
+    trailingSync = true
+    return
+  }
+  if (debounceTimer) clearTimeout(debounceTimer)
+  debounceTimer = setTimeout(() => {
+    debounceTimer = null
+    void syncWithServer()
+  }, SYNC_DEBOUNCE_MS)
+}
+
+/** Un-park an op and try again — used by Profile → Sync issues. */
+export function retryParkedOp(opId: string): void {
+  useDataStore.getState().retryParked(opId)
+  void syncWithServer()
 }
 
 /** @deprecated alias — use syncWithServer */

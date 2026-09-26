@@ -1,5 +1,6 @@
 import { format } from 'date-fns'
 import {
+  AlertCircle,
   Bell,
   ChevronRight,
   Download,
@@ -29,12 +30,26 @@ import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
 import { isApiEnabled } from '@/shared/services/api/client'
 import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
+import { getPendingCount, retryParkedOp, syncWithServer } from '@/shared/services/sync/outbox'
 import { subscribeToPush } from '@/pages/profile/services/subscribe'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
-import type { NotificationPrefs, Theme } from '@/types'
+import type { NotificationPrefs, OutboxOp, Theme } from '@/types'
+
+const ENTITY_LABELS: Record<OutboxOp['entity'], string> = {
+  expense: 'expense',
+  category: 'category',
+  budget: 'budget',
+  recurringRule: 'recurring rule',
+}
+
+const OP_LABELS: Record<OutboxOp['op'], string> = {
+  create: 'New',
+  update: 'Edited',
+  delete: 'Deleted',
+}
 
 function Row({
   icon: Icon,
@@ -109,6 +124,8 @@ export default function ProfilePage() {
   const budget = useDataStore((s) => s.budgets[monthKey(new Date())])
   const expenses = useDataStore((s) => s.expenses)
   const categories = useDataStore((s) => s.categories)
+  const outbox = useDataStore((s) => s.outbox)
+  const parkedOps = outbox.filter((o) => o.status === 'parked')
 
   const [budgetOpen, setBudgetOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
@@ -173,6 +190,17 @@ export default function ProfilePage() {
     } catch {
       toast('Could not send test notification', 'error')
     }
+  }
+
+  // Logging out leaves the ledger on the device (still bound to this account),
+  // so the only thing at risk is undrained work — push it while we still can.
+  const logOut = async () => {
+    if (isApiEnabled && navigator.onLine && getPendingCount() > 0) {
+      await syncWithServer()
+    }
+    void authApi.logout()
+    auth.logout()
+    navigate('/welcome', { replace: true })
   }
 
   const saveName = () => {
@@ -356,6 +384,38 @@ export default function ProfilePage() {
         />
       </Group>
 
+      {parkedOps.length > 0 && (
+        <Group title="Sync issues">
+          {parkedOps.map((o) => (
+            <div key={o.opId} className="flex w-full items-center gap-3 px-4 py-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning">
+                <AlertCircle className="size-4.5" />
+              </span>
+              <span className="min-w-0 flex-1 text-left">
+                <span className="block text-[14px] font-medium">
+                  {OP_LABELS[o.op]} {ENTITY_LABELS[o.entity]}
+                </span>
+                <span className="block truncate text-[12px] text-muted-foreground">
+                  {o.error ?? "The server wouldn't accept this change"}
+                </span>
+              </span>
+              <span className="flex shrink-0 gap-2">
+                <Button size="sm" variant="secondary" onClick={() => retryParkedOp(o.opId)}>
+                  Retry
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => useDataStore.getState().dismissParked(o.opId)}
+                >
+                  Dismiss
+                </Button>
+              </span>
+            </div>
+          ))}
+        </Group>
+      )}
+
       <Group title="Account">
         {auth.mode === 'guest' ? (
           <>
@@ -375,16 +435,7 @@ export default function ProfilePage() {
               detail="Sends a reset link to your email"
               onClick={() => navigate('/forgot-password', { state: { email: auth.user?.email } })}
             />
-            <Row
-              icon={LogOut}
-              label="Log out"
-              danger
-              onClick={() => {
-                void authApi.logout()
-                auth.logout()
-                navigate('/welcome', { replace: true })
-              }}
-            />
+            <Row icon={LogOut} label="Log out" danger onClick={() => void logOut()} />
           </>
         )}
       </Group>

@@ -40,8 +40,18 @@ recurringRouter.get('/', async (req, res) => {
   ok(res, { rules })
 })
 
+// Idempotent when the client supplies its own id: replaying a create returns
+// the stored rule, matching POST /expenses so offline callers can retry safely.
 recurringRouter.post('/', async (req, res) => {
-  const input = ruleBody.parse(req.body)
+  const input = ruleBody.extend({ id: z.string().uuid().optional() }).parse(req.body)
+  if (input.id) {
+    const existing = await prisma.recurringRule.findUnique({ where: { id: input.id } })
+    if (existing) {
+      if (existing.userId !== req.userId) throw new HttpError('CONFLICT', 'Id already in use')
+      ok(res, { rule: existing })
+      return
+    }
+  }
   await assertCategory(req.userId, input.categoryId)
   const nextRunAt = initialNextRun(
     input.frequency,

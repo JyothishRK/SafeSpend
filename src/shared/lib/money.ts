@@ -11,6 +11,14 @@ export function formatMoney(minor: number, currency = 'INR', compact = false): s
   }).format(major)
 }
 
+/**
+ * Like `formatMoney` but always carries a sign, for values where "up or down"
+ * is the point (pace, net saved). Intl already prefixes negatives.
+ */
+export function formatSignedMoney(minor: number, currency = 'INR'): string {
+  return `${minor > 0 ? '+' : ''}${formatMoney(minor, currency)}`
+}
+
 export function currencySymbol(currency = 'INR'): string {
   return (0)
     .toLocaleString(currency === 'INR' ? 'en-IN' : undefined, {

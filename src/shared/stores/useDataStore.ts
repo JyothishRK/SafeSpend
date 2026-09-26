@@ -3,8 +3,7 @@ import { persist } from 'zustand/middleware'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import type { Budget, Category, Expense, OutboxOp, RecurringFrequency, RecurringRule } from '@/types'
 import { initialNextRun } from '@/shared/lib/recurring'
-import { isApiEnabled } from '@/shared/services/api/client'
-import { recurringApi } from '@/shared/services/api/endpoints'
+import { scheduleSync } from '@/shared/services/sync/outbox'
 
 export type ExpenseInput = Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>
 export type CategoryInput = Omit<Category, 'id' | 'isDefault' | 'sortOrder'>
@@ -61,6 +60,12 @@ interface DataState {
   ) => void
   deleteRecurringRule: (id: string) => void
   clearOutbox: (opIds: string[]) => void
+  /** Hold back ops the server rejected as invalid so they stop blocking the queue. */
+  parkOutbox: (opIds: string[], error?: string) => void
+  /** Put a parked op back in the queue (Profile → Sync issues). */
+  retryParked: (opId: string) => void
+  /** Drop a parked op for good — its local row stays as-is. */
+  dismissParked: (opId: string) => void
   /** Drop the entire outbox — used after guest upgrade bulk-imports data. */
   flushOutbox: () => void
   mergeRemote: (remote: RemoteSnapshot) => void
@@ -71,7 +76,7 @@ const uuid = () => crypto.randomUUID()
 const nowIso = () => new Date().toISOString()
 
 function op(entity: OutboxOp['entity'], kind: OutboxOp['op'], payload: unknown): OutboxOp {
-  return { opId: uuid(), entity, op: kind, payload, ts: nowIso() }
+  return { opId: uuid(), entity, op: kind, payload, ts: nowIso(), status: 'pending' }
 }
 
 export const useDataStore = create<DataState>()(
@@ -90,10 +95,11 @@ export const useDataStore = create<DataState>()(
           expenses: [expense, ...s.expenses],
           outbox: [...s.outbox, op('expense', 'create', expense)],
         }))
+        scheduleSync()
         return expense
       },
 
-      updateExpense: (id, patch) =>
+      updateExpense: (id, patch) => {
         set((s) => {
           const expenses = s.expenses.map((e) =>
             e.id === id ? { ...e, ...patch, updatedAt: nowIso() } : e,
@@ -103,13 +109,17 @@ export const useDataStore = create<DataState>()(
             expenses,
             outbox: updated ? [...s.outbox, op('expense', 'update', updated)] : s.outbox,
           }
-        }),
+        })
+        scheduleSync()
+      },
 
-      deleteExpense: (id) =>
+      deleteExpense: (id) => {
         set((s) => ({
           expenses: s.expenses.filter((e) => e.id !== id),
           outbox: [...s.outbox, op('expense', 'delete', { id })],
-        })),
+        }))
+        scheduleSync()
+      },
 
       addCategory: (input) => {
         const category: Category = {
@@ -122,17 +132,20 @@ export const useDataStore = create<DataState>()(
           categories: [...s.categories, category],
           outbox: [...s.outbox, op('category', 'create', category)],
         }))
+        scheduleSync()
         return category
       },
 
-      updateCategory: (id, patch) =>
+      updateCategory: (id, patch) => {
         set((s) => ({
           categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)),
           outbox: [...s.outbox, op('category', 'update', { id, ...patch })],
-        })),
+        }))
+        scheduleSync()
+      },
 
       // Deleting reassigns that category's expenses to "Others" (recreated if missing)
-      deleteCategory: (id) =>
+      deleteCategory: (id) => {
         set((s) => {
           if (id === FALLBACK_CATEGORY_ID) return s
           let categories = s.categories.filter((c) => c.id !== id)
@@ -146,13 +159,17 @@ export const useDataStore = create<DataState>()(
             ),
             outbox: [...s.outbox, op('category', 'delete', { id })],
           }
-        }),
+        })
+        scheduleSync()
+      },
 
-      setBudget: (month, amount) =>
+      setBudget: (month, amount) => {
         set((s) => ({
           budgets: { ...s.budgets, [month]: { month, amount, updatedAt: nowIso() } },
           outbox: [...s.outbox, op('budget', 'update', { month, amount })],
-        })),
+        }))
+        scheduleSync()
+      },
 
       addRecurringRule: (input) => {
         const interval = input.interval ?? 1
@@ -171,25 +188,17 @@ export const useDataStore = create<DataState>()(
           createdAt: nowIso(),
           updatedAt: nowIso(),
         }
-        set((s) => ({ recurringRules: [...s.recurringRules, rule] }))
-        if (isApiEnabled) {
-          void recurringApi.create({
-            amount: rule.amount,
-            title: rule.title,
-            note: rule.note,
-            categoryId: rule.categoryId,
-            paymentMethod: rule.paymentMethod,
-            merchant: rule.merchant,
-            frequency: rule.frequency,
-            interval: rule.interval,
-          }).catch(() => {})
-        }
+        set((s) => ({
+          recurringRules: [...s.recurringRules, rule],
+          outbox: [...s.outbox, op('recurringRule', 'create', rule)],
+        }))
+        scheduleSync()
         return rule
       },
 
       updateRecurringRule: (id, patch) => {
-        set((s) => ({
-          recurringRules: s.recurringRules.map((r) => {
+        set((s) => {
+          const recurringRules = s.recurringRules.map((r) => {
             if (r.id !== id) return r
             const frequency = patch.frequency ?? r.frequency
             const interval = patch.interval ?? r.interval
@@ -204,22 +213,44 @@ export const useDataStore = create<DataState>()(
                 : r.nextRunAt,
               updatedAt: nowIso(),
             }
-          }),
-        }))
-        if (isApiEnabled) {
-          void recurringApi.update(id, patch).catch(() => {})
-        }
+          })
+          const updated = recurringRules.find((r) => r.id === id)
+          return {
+            recurringRules,
+            // Full row, not the patch: the server upserts rules like expenses.
+            outbox: updated ? [...s.outbox, op('recurringRule', 'update', updated)] : s.outbox,
+          }
+        })
+        scheduleSync()
       },
 
       deleteRecurringRule: (id) => {
-        set((s) => ({ recurringRules: s.recurringRules.filter((r) => r.id !== id) }))
-        if (isApiEnabled) {
-          void recurringApi.remove(id).catch(() => {})
-        }
+        set((s) => ({
+          recurringRules: s.recurringRules.filter((r) => r.id !== id),
+          outbox: [...s.outbox, op('recurringRule', 'delete', { id })],
+        }))
+        scheduleSync()
       },
 
       clearOutbox: (opIds) =>
         set((s) => ({ outbox: s.outbox.filter((o) => !opIds.includes(o.opId)) })),
+
+      parkOutbox: (opIds, error) =>
+        set((s) => ({
+          outbox: s.outbox.map((o) =>
+            opIds.includes(o.opId) ? { ...o, status: 'parked' as const, error } : o,
+          ),
+        })),
+
+      retryParked: (opId) =>
+        set((s) => ({
+          outbox: s.outbox.map((o) =>
+            o.opId === opId ? { ...o, status: 'pending' as const, error: undefined } : o,
+          ),
+        })),
+
+      dismissParked: (opId) =>
+        set((s) => ({ outbox: s.outbox.filter((o) => o.opId !== opId) })),
 
       flushOutbox: () => set({ outbox: [] }),
 
@@ -298,6 +329,17 @@ export const useDataStore = create<DataState>()(
           lastSyncAt: null,
         }),
     }),
-    { name: 'safespend-data' },
+    {
+      name: 'safespend-data',
+      version: 1,
+      // v0 outbox ops predate `status` — they were all queued, never parked.
+      migrate: (persisted) => {
+        const state = persisted as Partial<DataState>
+        return {
+          ...state,
+          outbox: (state.outbox ?? []).map((o) => ({ ...o, status: o.status ?? 'pending' })),
+        } as DataState
+      },
+    },
   ),
 )

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
+import {
+  currencySymbol,
+  formatMoney,
+  formatSignedMoney,
+  toMajorString,
+  toMinor,
+} from '@/shared/lib/money'
 
 describe('formatMoney', () => {
   it('formats whole-rupee amounts without decimals (INR, Indian digit grouping)', () => {
@@ -36,6 +42,20 @@ describe('formatMoney', () => {
 
   it('ignores compact when not requested, even above the threshold', () => {
     expect(formatMoney(10000000, 'INR', false)).toBe('₹1,00,000')
+  })
+})
+
+describe('formatSignedMoney', () => {
+  it('prefixes positive amounts with a plus', () => {
+    expect(formatSignedMoney(120000)).toBe('+₹1,200')
+  })
+
+  it('leaves the Intl minus sign on negative amounts', () => {
+    expect(formatSignedMoney(-120000)).toBe('-₹1,200')
+  })
+
+  it('does not sign zero', () => {
+    expect(formatSignedMoney(0)).toBe('₹0')
   })
 })
 

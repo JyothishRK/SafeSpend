@@ -19,6 +19,7 @@ const expenseBody = z.object({
   merchant: z.string().max(120).nullish(),
   location: z.string().max(120).nullish(),
   isRecurring: z.boolean().default(false),
+  recurringRuleId: z.string().nullish(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 })
@@ -59,6 +60,9 @@ function toRow(userId: string, e: z.infer<typeof expenseBody>) {
     merchant: e.merchant ?? null,
     location: e.location ?? null,
     isRecurring: e.isRecurring,
+    recurringRuleId: e.recurringRuleId ?? null,
+    // Keep the client's edit timestamp so LWW compares like for like on replay.
+    ...(e.updatedAt && { updatedAt: new Date(e.updatedAt) }),
   }
 }
 
@@ -123,7 +127,7 @@ const batchSchema = z.object({
   operations: z.array(
     z.object({
       opId: z.string(),
-      entity: z.enum(['expense', 'category', 'budget']),
+      entity: z.enum(['expense', 'category', 'budget', 'recurringRule']),
       op: z.enum(['create', 'update', 'delete']),
       payload: z.unknown(),
       ts: z.string(),
@@ -145,6 +149,46 @@ const budgetPayload = z.object({
   amount: z.number().int().positive(),
 })
 
+const recurringPayload = z.object({
+  id: z.string().uuid(),
+  amount: z.number().int().positive('Amount must be greater than 0'),
+  title: z.string().trim().min(1).max(120),
+  note: z.string().max(500).nullish(),
+  categoryId: z.string().min(1),
+  paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
+  merchant: z.string().max(120).nullish(),
+  frequency: z.enum(['daily', 'weekly', 'monthly']),
+  interval: z.number().int().min(1).max(12).default(1),
+  dayOfWeek: z.number().int().min(0).max(6).nullish(),
+  dayOfMonth: z.number().int().min(1).max(31).nullish(),
+  nextRunAt: z.string().datetime(),
+  lastRunAt: z.string().datetime().nullish(),
+  active: z.boolean().default(true),
+  createdAt: z.string().datetime().optional(),
+  updatedAt: z.string().datetime().optional(),
+})
+
+function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
+  return {
+    id: r.id,
+    userId,
+    amount: r.amount,
+    title: r.title,
+    note: r.note ?? null,
+    categoryId: r.categoryId,
+    paymentMethod: r.paymentMethod,
+    merchant: r.merchant ?? null,
+    frequency: r.frequency,
+    interval: r.interval,
+    dayOfWeek: r.dayOfWeek ?? null,
+    dayOfMonth: r.dayOfMonth ?? null,
+    nextRunAt: new Date(r.nextRunAt),
+    lastRunAt: r.lastRunAt ? new Date(r.lastRunAt) : null,
+    active: r.active,
+    ...(r.updatedAt && { updatedAt: new Date(r.updatedAt) }),
+  }
+}
+
 expensesRouter.post('/batch', async (req, res) => {
   const { operations } = batchSchema.parse(req.body)
   const userId = req.userId
@@ -165,11 +209,7 @@ expensesRouter.post('/batch', async (req, res) => {
           const existing = await prisma.expense.findUnique({ where: { id: e.id } })
           if (existing && existing.userId !== userId) throw new Error('id conflict')
           // Last-write-wins on updatedAt
-          if (
-            !existing ||
-            (e.updatedAt && new Date(e.updatedAt) >= existing.updatedAt) ||
-            op.op === 'update'
-          ) {
+          if (!existing || (e.updatedAt && new Date(e.updatedAt) >= existing.updatedAt)) {
             await prisma.expense.upsert({
               where: { id: e.id },
               create: toRow(userId, e),
@@ -194,6 +234,26 @@ expensesRouter.post('/batch', async (req, res) => {
             where: { userId, id: c.id },
             data: { name: c.name, icon: c.icon, color: c.color },
           })
+        }
+      } else if (op.entity === 'recurringRule') {
+        if (op.op === 'delete') {
+          const { id } = z.object({ id: z.string() }).parse(op.payload)
+          await prisma.recurringRule.updateMany({
+            where: { id, userId },
+            data: { deletedAt: new Date(), active: false },
+          })
+        } else {
+          const r = recurringPayload.parse(op.payload)
+          await assertCategory(userId, r.categoryId)
+          const existing = await prisma.recurringRule.findUnique({ where: { id: r.id } })
+          if (existing && existing.userId !== userId) throw new Error('id conflict')
+          if (!existing || (r.updatedAt && new Date(r.updatedAt) >= existing.updatedAt)) {
+            await prisma.recurringRule.upsert({
+              where: { id: r.id },
+              create: toRuleRow(userId, r),
+              update: { ...toRuleRow(userId, r), deletedAt: null },
+            })
+          }
         }
       } else {
         const b = budgetPayload.parse(op.payload)

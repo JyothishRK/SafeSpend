@@ -8,6 +8,7 @@ import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { apiErrorMessage } from '@/shared/services/api/client'
 import { authApi } from '@/shared/services/api/endpoints'
+import { prepareForAccount } from '@/shared/services/sync/identity'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { toast } from '@/shared/stores/useToastStore'
@@ -48,12 +49,16 @@ export default function RegisterPage() {
               expenses: data.expenses,
               categories: data.categories,
               budgets: Object.values(data.budgets),
+              recurringRules: data.recurringRules,
             },
           })
         : await authApi.register(input)
-      useAuthStore.getState().setSession(user, accessToken)
+      // An upgrade keeps the local ledger (the server just imported it);
+      // a plain register binds this device to the new account.
+      prepareForAccount(user.id, { guestUpgrade: wasGuest })
       // Guest data was bulk-imported — skip replaying the accumulated outbox.
       if (wasGuest) useDataStore.getState().flushOutbox()
+      useAuthStore.getState().setSession(user, accessToken)
       toast('Account created — welcome!', 'success')
       navigate('/', { replace: true })
     } catch (err) {

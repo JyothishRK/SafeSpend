@@ -72,10 +72,14 @@ export interface NotificationPrefs {
 /** Offline sync outbox operation (replayed against the API when online). */
 export interface OutboxOp {
   opId: string
-  entity: 'expense' | 'category' | 'budget'
+  entity: 'expense' | 'category' | 'budget' | 'recurringRule'
   op: 'create' | 'update' | 'delete'
   payload: unknown
   ts: string
+  /** Parked ops are poison — skipped by the drain until retried from Profile. */
+  status?: 'pending' | 'parked'
+  /** Server reason an op was parked, surfaced in Profile → Sync issues. */
+  error?: string
 }
 
 export type RecurringFrequency = 'daily' | 'weekly' | 'monthly'
