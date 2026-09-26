@@ -80,14 +80,24 @@ function publicUser(u: { id: string; name: string; email: string }) {
   return { id: u.id, name: u.name, email: u.email }
 }
 
-function setRefreshCookie(res: Response, token: string) {
-  res.cookie(REFRESH_COOKIE, token, {
-    httpOnly: true,
+/**
+ * Shared Set-Cookie / clearCookie attrs. Prod uses SameSite=None + Secure so
+ * the refresh cookie is sent on cross-site XHR (FE and API are separate
+ * onrender.com hosts on the Public Suffix List). clearCookie must mirror
+ * path/sameSite/secure/httpOnly or browsers leave a zombie cookie.
+ */
+export function cookieOpts(includeMaxAge: boolean) {
+  const base = {
+    httpOnly: true as const,
     secure: env.isProd,
-    sameSite: 'lax',
+    sameSite: (env.isProd ? 'none' : 'lax') as 'none' | 'lax',
     path: COOKIE_PATH,
-    maxAge: env.refreshTokenTtlMs,
-  })
+  }
+  return includeMaxAge ? { ...base, maxAge: env.refreshTokenTtlMs } : base
+}
+
+function setRefreshCookie(res: Response, token: string) {
+  res.cookie(REFRESH_COOKIE, token, cookieOpts(true))
 }
 
 /** Create session row + refresh token family + access token, set cookie. */
@@ -259,7 +269,7 @@ authRouter.post('/logout', async (req, res) => {
       })
     }
   }
-  res.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH })
+  res.clearCookie(REFRESH_COOKIE, cookieOpts(false))
   res.status(204).end()
 })
 

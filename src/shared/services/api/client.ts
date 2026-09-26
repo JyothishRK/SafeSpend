@@ -91,6 +91,40 @@ async function refreshAccessToken(): Promise<string> {
   return refreshPromise
 }
 
+/** Wait until zustand persist has rehydrated mode/user from localStorage. */
+function waitForAuthHydration(): Promise<void> {
+  if (useAuthStore.persist.hasHydrated()) return Promise.resolve()
+  return new Promise((resolve) => {
+    const unsub = useAuthStore.persist.onFinishHydration(() => {
+      unsub()
+      resolve()
+    })
+  })
+}
+
+/**
+ * Cold-boot session restore: if we were authenticated last visit but the
+ * access JWT is memory-only (null after reload), exchange the httpOnly
+ * refresh cookie for a new access token before any authenticated traffic.
+ * Reuses `refreshAccessToken` so it shares the interceptor's refresh race.
+ */
+export async function restoreSession(): Promise<boolean> {
+  if (!isApiEnabled) return false
+  await waitForAuthHydration()
+  const { mode, accessToken } = useAuthStore.getState()
+  if (mode !== 'authenticated') return false
+  if (accessToken) return true
+  try {
+    await refreshAccessToken()
+    return true
+  } catch {
+    toast('Your session expired — please log in again', 'error')
+    // Logout clears session only — local ledger stays (no-wipe-on-logout).
+    useAuthStore.getState().logout()
+    return false
+  }
+}
+
 api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const config = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined
   const { mode } = useAuthStore.getState()

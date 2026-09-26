@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import { Toaster } from '@/molecules/Toaster'
 import { monthKey } from '@/shared/lib/dates'
+import { restoreSession } from '@/shared/services/api/client'
 import { initSync } from '@/shared/services/sync/outbox'
 import { processDueRecurringRules } from '@/app/recurring/process'
 import { ErrorBoundary } from '@/app/ErrorBoundary'
@@ -30,14 +31,22 @@ export default function App() {
   }, [theme])
 
   useEffect(() => {
+    let cancelled = false
     carryBudgetForward()
-    initSync()
-    processDueRecurringRules()
+    void (async () => {
+      await restoreSession()
+      if (cancelled) return
+      initSync()
+      processDueRecurringRules()
+    })()
     const onVisible = () => {
       if (document.visibilityState === 'visible') processDueRecurringRules()
     }
     document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   return (
