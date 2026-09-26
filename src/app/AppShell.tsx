@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect } from 'react'
-import { Link, Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useOutlet, useSearchParams } from 'react-router-dom'
 import { BottomNav } from '@/molecules/BottomNav'
 import { OfflineBanner } from '@/molecules/OfflineBanner'
 import { SyncBadge } from '@/molecules/SyncBadge'
@@ -11,6 +11,16 @@ import { isApiEnabled } from '@/shared/services/api/client'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
+
+/**
+ * Pins the route element to the location this frame mounted with. `<Outlet />`
+ * reads live router context, so an exiting page would otherwise re-render with
+ * the *incoming* route's content and get animated out instead of in.
+ */
+function RouteFrame() {
+  const [outlet] = useState(useOutlet())
+  return outlet
+}
 
 export default function AppShell() {
   const mode = useAuthStore((s) => s.mode)
@@ -61,7 +71,7 @@ export default function AppShell() {
                 : { type: 'spring', bounce: 0, duration: 0.32 }
             }
           >
-            <Outlet />
+            <RouteFrame />
           </motion.div>
         </AnimatePresence>
       </main>

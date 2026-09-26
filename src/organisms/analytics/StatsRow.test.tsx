@@ -31,4 +31,20 @@ describe('StatsRow', () => {
     expect(screen.getByText('-₹800')).toHaveClass('text-destructive')
     expect(screen.getByText('₹9,300')).not.toHaveClass('text-destructive')
   })
+
+  it('uses a 3-column grid without horizontal scroll', () => {
+    const { container } = render(
+      <StatsRow
+        items={[
+          { label: 'Net', value: '+₹1,200' },
+          { label: 'Forecast', value: '₹18,400' },
+          { label: 'Expenses', value: '₹9,300' },
+        ]}
+      />,
+    )
+    const row = screen.getByRole('region', { name: 'Month stats' })
+    expect(row).toHaveClass('grid-cols-3')
+    expect(row).not.toHaveClass('overflow-x-auto')
+    expect(container.querySelector('.min-w-\\[8\\.5rem\\]')).toBeNull()
+  })
 })

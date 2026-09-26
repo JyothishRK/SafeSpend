@@ -15,28 +15,27 @@ interface StatsRowProps {
   className?: string
 }
 
-/** Month stats as a swipeable rail, so a fourth stat never squeezes the others. */
+/** Equal-width month stats — no horizontal scroll. */
 export function StatsRow({ items, className }: StatsRowProps) {
   return (
     <div
+      role="region"
       aria-label="Month stats"
-      className={cn(
-        'no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4',
-        className,
-      )}
+      className={cn('grid grid-cols-3 gap-2', className)}
     >
       {items.map(({ label, value, icon: Icon, tone }) => (
-        <Card key={label} className="min-w-[8.5rem] shrink-0 snap-start p-4">
-          <div className="flex items-center gap-1.5 text-muted-foreground">
-            {Icon && <Icon className="size-3.5" />}
-            <span className="text-[11px] font-medium tracking-wide uppercase">{label}</span>
+        <Card key={label} className="min-w-0 p-3">
+          <div className="flex items-center gap-1 text-muted-foreground">
+            {Icon && <Icon className="size-3 shrink-0" />}
+            <span className="truncate text-[10px] font-medium tracking-wide uppercase">{label}</span>
           </div>
           <p
             className={cn(
-              'tnum mt-1.5 text-[19px] font-bold tracking-[-0.01em]',
+              'tnum mt-1.5 truncate text-[15px] font-bold tracking-[-0.01em]',
               tone === 'positive' && 'text-primary',
               tone === 'negative' && 'text-destructive',
             )}
+            title={value}
           >
             {value}
           </p>
