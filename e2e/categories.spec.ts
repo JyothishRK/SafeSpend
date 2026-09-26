@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { completeGuestOnboarding } from './helpers'
+import { completeGuestOnboarding, navigateApp } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await completeGuestOnboarding(page)
-  await page.goto('/categories')
+  await navigateApp(page, '/categories')
 })
 
 test('create a new category with a name, color and icon', async ({ page }) => {

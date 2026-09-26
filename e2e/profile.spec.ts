@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { completeGuestOnboarding } from './helpers'
+import { completeGuestOnboarding, navigateApp } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await completeGuestOnboarding(page)
-  await page.goto('/profile')
+  await navigateApp(page, '/profile')
 })
 
 test('guest name edit shows an inline error for empty input and saves a valid name', async ({

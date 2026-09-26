@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addExpense, completeGuestOnboarding } from './helpers'
+import { addExpense, completeGuestOnboarding, navigateApp } from './helpers'
 
 test.beforeEach(async ({ page }) => {
   await completeGuestOnboarding(page)
@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 })
 
 test('leads with pace and the week comparison, above the fold', async ({ page }) => {
-  await page.goto('/analytics')
+  await navigateApp(page, '/analytics')
 
   await expect(page.getByText(/pace/i).first()).toBeVisible()
   const weekChart = page.getByRole('heading', { name: 'This week vs last week' })
@@ -23,7 +23,7 @@ test('leads with pace and the week comparison, above the fold', async ({ page })
 test('clicking a top category row navigates to search filtered by that category', async ({
   page,
 }) => {
-  await page.goto('/analytics')
+  await navigateApp(page, '/analytics')
 
   const categoryRow = page.getByRole('button', { name: /Groceries/ })
   await expect(categoryRow).toBeVisible()
@@ -39,7 +39,7 @@ test('clicking a top category row navigates to search filtered by that category'
 })
 
 test('keeps the old charts behind "More detail", pie drill-down included', async ({ page }) => {
-  await page.goto('/analytics')
+  await navigateApp(page, '/analytics')
 
   await expect(page.getByRole('heading', { name: 'Daily spending' })).toHaveCount(0)
 

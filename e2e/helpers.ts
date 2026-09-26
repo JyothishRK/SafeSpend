@@ -16,6 +16,34 @@ export async function completeGuestOnboarding(page: Page) {
   await expect(page).toHaveURL(/\/$/)
 }
 
+/**
+ * In-app navigation via the bottom nav / Profile rows.
+ *
+ * Prefer this over `page.goto('/…')` for authenticated shell routes: many
+ * hosts (including Render Static without rewrite) return a hard 404 for deep
+ * links even though client-side routing works after `/` loads.
+ */
+export async function navigateApp(
+  page: Page,
+  path: '/' | '/analytics' | '/profile' | '/calendar' | '/categories',
+) {
+  const nav = page.getByRole('navigation', { name: 'Main' })
+
+  if (path === '/categories') {
+    await nav.getByRole('link', { name: 'Profile' }).click()
+    await expect(page).toHaveURL(/\/profile$/)
+    await page.getByRole('button', { name: 'Categories' }).click()
+    await expect(page).toHaveURL(/\/categories$/)
+    return
+  }
+
+  const label =
+    path === '/' ? 'Today' : path === '/analytics' ? 'Analytics' : path === '/profile' ? 'Profile' : 'Calendar'
+  await nav.getByRole('link', { name: label }).click()
+  if (path === '/') await expect(page).toHaveURL(/\/$/)
+  else await expect(page).toHaveURL(new RegExp(`${path}$`))
+}
+
 interface AddExpenseOptions {
   amount: string
   title: string
