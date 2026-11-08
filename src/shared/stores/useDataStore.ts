@@ -255,14 +255,33 @@ export const useDataStore = create<DataState>()(
       flushOutbox: () => set({ outbox: [] }),
 
       /**
-       * Merge a server delta pull. The outbox is always pushed before pulling,
-       * so server rows win: replace/insert by id, drop soft-deleted rows,
-       * keep local rows the server didn't mention.
+       * Merge a server delta pull. The outbox is pushed before pulling, so server
+       * rows win: replace/insert by id, drop soft-deleted rows, keep local rows
+       * the server didn't mention. A failed push can leave un-pushed ops, so rows
+       * with a non-parked outbox op are left alone (neither overwritten nor
+       * deleted) and lastSyncAt doesn't advance, so the pull is repeated later.
        */
       mergeRemote: (remote) =>
         set((s) => {
+          const protectedIds = (entity: OutboxOp['entity'], key: 'id' | 'month') =>
+            new Set(
+              s.outbox
+                .filter((o) => o.entity === entity && o.status !== 'parked')
+                .map((o) => (o.payload as Record<string, unknown> | null)?.[key]),
+            )
+          const pExp = protectedIds('expense', 'id')
+          const pCat = protectedIds('category', 'id')
+          const pRule = protectedIds('recurringRule', 'id')
+          const pBudget = protectedIds('budget', 'month')
+          let skipped = false
+          const isProtected = (ids: Set<unknown>, id: string) => {
+            if (!ids.has(id)) return false
+            skipped = true
+            return true
+          }
           const expenseById = new Map(s.expenses.map((e) => [e.id, e]))
           for (const row of remote.expenses) {
+            if (isProtected(pExp, row.id)) continue
             if (row.deletedAt) expenseById.delete(row.id)
             else {
               const { deletedAt: _d, ...rest } = row
@@ -276,6 +295,7 @@ export const useDataStore = create<DataState>()(
           }
           const categoryById = new Map(s.categories.map((c) => [c.id, c]))
           for (const row of remote.categories) {
+            if (isProtected(pCat, row.id)) continue
             if (row.deletedAt) categoryById.delete(row.id)
             else
               categoryById.set(row.id, {
@@ -289,10 +309,12 @@ export const useDataStore = create<DataState>()(
           }
           const budgets = { ...s.budgets }
           for (const b of remote.budgets) {
+            if (isProtected(pBudget, b.month)) continue
             budgets[b.month] = { month: b.month, amount: b.amount, updatedAt: b.updatedAt }
           }
           const ruleById = new Map(s.recurringRules.map((r) => [r.id, r]))
           for (const row of remote.recurringRules ?? []) {
+            if (isProtected(pRule, row.id)) continue
             if (row.deletedAt) ruleById.delete(row.id)
             else {
               const { deletedAt: _d, ...rest } = row
@@ -315,7 +337,7 @@ export const useDataStore = create<DataState>()(
             recurringRules: [...ruleById.values()].sort((a, b) =>
               a.nextRunAt.localeCompare(b.nextRunAt),
             ),
-            lastSyncAt: remote.serverTime,
+            lastSyncAt: skipped ? s.lastSyncAt : remote.serverTime,
           }
         }),
 

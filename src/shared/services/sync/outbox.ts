@@ -78,25 +78,30 @@ function flashSynced() {
   }, SYNCED_FLASH_MS)
 }
 
+/** Keep each request well under the server's per-batch cap and request timeout. */
+const PUSH_CHUNK = 25
+
 async function pushOutbox(): Promise<void> {
   const { outbox, clearOutbox, parkOutbox } = useDataStore.getState()
   const pending = outbox.filter((o) => o.status !== 'parked')
-  if (pending.length === 0) return
 
-  const results = await syncApi.pushBatch(pending)
-  const done: string[] = []
-  // Grouped by reason so Sync issues can explain each parked op.
-  const poisoned = new Map<string, string[]>()
-  for (const r of results) {
-    if (r.ok) {
-      done.push(r.opId)
-    } else if (isPoison(r.error)) {
-      const reason = r.error ?? 'failed'
-      poisoned.set(reason, [...(poisoned.get(reason) ?? []), r.opId])
+  // Sequential: ops are order-dependent. A throw leaves the remaining chunks queued.
+  for (let i = 0; i < pending.length; i += PUSH_CHUNK) {
+    const results = await syncApi.pushBatch(pending.slice(i, i + PUSH_CHUNK))
+    const done: string[] = []
+    // Grouped by reason so Sync issues can explain each parked op.
+    const poisoned = new Map<string, string[]>()
+    for (const r of results) {
+      if (r.ok) {
+        done.push(r.opId)
+      } else if (isPoison(r.error)) {
+        const reason = r.error ?? 'failed'
+        poisoned.set(reason, [...(poisoned.get(reason) ?? []), r.opId])
+      }
     }
+    if (done.length > 0) clearOutbox(done)
+    for (const [reason, opIds] of poisoned) parkOutbox(opIds, reason)
   }
-  if (done.length > 0) clearOutbox(done)
-  for (const [reason, opIds] of poisoned) parkOutbox(opIds, reason)
 }
 
 async function pullRemote(): Promise<void> {
@@ -119,8 +124,15 @@ export async function syncWithServer(): Promise<void> {
 
   setSyncStatus({ syncing: true })
   try {
-    await pushOutbox()
+    // A failed push must not block the pull; the error is re-thrown after it.
+    let pushErr: unknown
+    try {
+      await pushOutbox()
+    } catch (e) {
+      pushErr = e
+    }
     await pullRemote()
+    if (pushErr) throw pushErr
     setSyncStatus({ syncing: false, lastError: null })
     if (getPendingCount() === 0) flashSynced()
   } catch (err) {

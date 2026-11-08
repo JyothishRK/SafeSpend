@@ -1,8 +1,8 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SyncBadge } from './SyncBadge'
-import { getSyncStatusSnapshot, subscribeSyncStatus } from '@/shared/services/sync/outbox'
+import { getSyncStatusSnapshot, subscribeSyncStatus, syncWithServer } from '@/shared/services/sync/outbox'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import type { OutboxOp } from '@/types'
 
@@ -12,6 +12,7 @@ vi.mock('@/shared/services/sync/outbox', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/shared/services/sync/outbox')>()),
   getSyncStatusSnapshot: vi.fn(),
   subscribeSyncStatus: vi.fn(),
+  syncWithServer: vi.fn(),
 }))
 
 const idle = { syncing: false, lastError: null, justSynced: false } as const
@@ -54,7 +55,8 @@ describe('SyncBadge', () => {
   it('shows an error message when the last sync failed', () => {
     vi.mocked(getSyncStatusSnapshot).mockReturnValue({ ...idle, lastError: 'network' })
     renderBadge()
-    expect(screen.getByText(/couldn't sync/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /tap to retry/i }))
+    expect(syncWithServer).toHaveBeenCalledTimes(1)
   })
 
   it('shows the pending-offline-changes count when offline with a queued outbox', () => {

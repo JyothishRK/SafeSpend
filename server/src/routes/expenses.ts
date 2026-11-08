@@ -123,7 +123,7 @@ expensesRouter.post('/', async (req, res) => {
  * Offline outbox replay (docs/02 §Sync). Ops are applied in order; each op
  * reports its own outcome so one poisoned op doesn't block the queue.
  */
-const batchSchema = z.object({
+export const batchSchema = z.object({
   operations: z.array(
     z.object({
       opId: z.string(),
@@ -132,7 +132,7 @@ const batchSchema = z.object({
       payload: z.unknown(),
       ts: z.string(),
     }),
-  ),
+  ).max(100, 'Too many operations (max 100)'),
 })
 
 const categoryPayload = z.object({
@@ -189,86 +189,160 @@ function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
   }
 }
 
-expensesRouter.post('/batch', async (req, res) => {
-  const { operations } = batchSchema.parse(req.body)
-  const userId = req.userId
-  const results: { opId: string; ok: boolean; error?: string }[] = []
+type BatchOp = z.infer<typeof batchSchema>['operations'][number]
+type BatchResult = { opId: string; ok: boolean; error?: string }
+type Known = { id: string; userId: string; updatedAt: Date }
 
-  for (const op of operations) {
+const payloadId = (o: BatchOp) => (o.payload as { id?: unknown } | null)?.id
+
+export async function applyBatch(userId: string, operations: BatchOp[]): Promise<BatchResult[]> {
+  const results: BatchResult[] = new Array(operations.length)
+  const idsFor = (entity: BatchOp['entity']) =>
+    operations
+      .filter((o) => o.entity === entity && o.op !== 'delete')
+      .map(payloadId)
+      .filter((id): id is string => typeof id === 'string')
+  const expenseIds = idsFor('expense')
+  const ruleIds = idsFor('recurringRule')
+  const loadExpenses = () =>
+    prisma.expense.findMany({
+      where: { id: { in: expenseIds } },
+      select: { id: true, userId: true, updatedAt: true },
+    })
+
+  // Preload once; not filtered by userId on rows so cross-user id conflicts are still detected.
+  const [cats, expRows, ruleRows] = await Promise.all([
+    prisma.category.findMany({ where: { userId, deletedAt: null }, select: { id: true } }),
+    loadExpenses(),
+    prisma.recurringRule.findMany({
+      where: { id: { in: ruleIds } },
+      select: { id: true, userId: true, updatedAt: true },
+    }),
+  ])
+  const liveCats = new Set<string>(cats.map((c) => c.id))
+  const expById = new Map<string, Known>(expRows.map((r) => [r.id, r]))
+  const ruleById = new Map<string, Known>(ruleRows.map((r) => [r.id, r]))
+
+  let pendingCreates: { i: number; opId: string; row: ReturnType<typeof toRow> }[] = []
+  async function flush() {
+    if (pendingCreates.length === 0) return
+    const batch = pendingCreates
+    pendingCreates = []
     try {
-      if (op.entity === 'expense') {
-        if (op.op === 'delete') {
+      await prisma.expense.createMany({ data: batch.map((p) => p.row), skipDuplicates: true })
+      for (const p of batch) results[p.i] = { opId: p.opId, ok: true }
+    } catch (err) {
+      const error = err instanceof Error ? err.message : 'failed'
+      for (const p of batch) results[p.i] = { opId: p.opId, ok: false, error }
+    }
+  }
+  const assertLive = (categoryId: string) => {
+    if (!liveCats.has(categoryId)) {
+      throw new HttpError('VALIDATION_ERROR', 'Category not found', [
+        { field: 'categoryId', message: 'Category not found' },
+      ])
+    }
+  }
+
+  for (const [i, op] of operations.entries()) {
+    try {
+      if (op.entity === 'expense' && op.op !== 'delete') {
+        const e = expenseBody.parse(op.payload)
+        assertLive(e.categoryId)
+        const existing = expById.get(e.id)
+        if (existing && existing.userId !== userId) throw new Error('id conflict')
+        if (!existing) {
+          const row = toRow(userId, e)
+          pendingCreates.push({ i, opId: op.opId, row })
+          expById.set(e.id, { id: e.id, userId, updatedAt: row.updatedAt ?? new Date() })
+          continue
+        }
+        await flush()
+        // Last-write-wins on updatedAt
+        if (e.updatedAt && new Date(e.updatedAt) >= existing.updatedAt) {
+          const row = toRow(userId, e)
+          await prisma.expense.upsert({
+            where: { id: e.id },
+            create: row,
+            update: { ...row, deletedAt: null },
+          })
+          expById.set(e.id, { id: e.id, userId, updatedAt: row.updatedAt ?? new Date() })
+        }
+      } else {
+        await flush()
+        if (op.entity === 'expense') {
           const { id } = z.object({ id: z.string() }).parse(op.payload)
           await prisma.expense.updateMany({
             where: { id, userId },
             data: { deletedAt: new Date() },
           })
-        } else {
-          const e = expenseBody.parse(op.payload)
-          await assertCategory(userId, e.categoryId)
-          const existing = await prisma.expense.findUnique({ where: { id: e.id } })
-          if (existing && existing.userId !== userId) throw new Error('id conflict')
-          // Last-write-wins on updatedAt
-          if (!existing || (e.updatedAt && new Date(e.updatedAt) >= existing.updatedAt)) {
-            await prisma.expense.upsert({
-              where: { id: e.id },
-              create: toRow(userId, e),
-              update: { ...toRow(userId, e), deletedAt: null },
+          const known = expById.get(id)
+          if (known && known.userId === userId) known.updatedAt = new Date()
+        } else if (op.entity === 'category') {
+          if (op.op === 'delete') {
+            const { id } = z.object({ id: z.string() }).parse(op.payload)
+            await softDeleteCategory(userId, id)
+            liveCats.delete(id)
+            liveCats.add(FALLBACK_CATEGORY_ID)
+            for (const r of await loadExpenses()) expById.set(r.id, r)
+          } else if (op.op === 'create') {
+            const c = categoryPayload.parse(op.payload)
+            await prisma.category.upsert({
+              where: { userId_id: { userId, id: c.id } },
+              create: { ...c, userId, isDefault: c.isDefault ?? false, sortOrder: c.sortOrder ?? 0 },
+              update: { name: c.name, icon: c.icon, color: c.color, deletedAt: null },
+            })
+            liveCats.add(c.id)
+          } else {
+            const c = categoryPayload.partial().extend({ id: z.string() }).parse(op.payload)
+            await prisma.category.updateMany({
+              where: { userId, id: c.id },
+              data: { name: c.name, icon: c.icon, color: c.color },
             })
           }
-        }
-      } else if (op.entity === 'category') {
-        if (op.op === 'delete') {
-          const { id } = z.object({ id: z.string() }).parse(op.payload)
-          await softDeleteCategory(userId, id)
-        } else if (op.op === 'create') {
-          const c = categoryPayload.parse(op.payload)
-          await prisma.category.upsert({
-            where: { userId_id: { userId, id: c.id } },
-            create: { ...c, userId, isDefault: c.isDefault ?? false, sortOrder: c.sortOrder ?? 0 },
-            update: { name: c.name, icon: c.icon, color: c.color, deletedAt: null },
-          })
-        } else {
-          const c = categoryPayload.partial().extend({ id: z.string() }).parse(op.payload)
-          await prisma.category.updateMany({
-            where: { userId, id: c.id },
-            data: { name: c.name, icon: c.icon, color: c.color },
-          })
-        }
-      } else if (op.entity === 'recurringRule') {
-        if (op.op === 'delete') {
-          const { id } = z.object({ id: z.string() }).parse(op.payload)
-          await prisma.recurringRule.updateMany({
-            where: { id, userId },
-            data: { deletedAt: new Date(), active: false },
-          })
-        } else {
-          const r = recurringPayload.parse(op.payload)
-          await assertCategory(userId, r.categoryId)
-          const existing = await prisma.recurringRule.findUnique({ where: { id: r.id } })
-          if (existing && existing.userId !== userId) throw new Error('id conflict')
-          if (!existing || (r.updatedAt && new Date(r.updatedAt) >= existing.updatedAt)) {
-            await prisma.recurringRule.upsert({
-              where: { id: r.id },
-              create: toRuleRow(userId, r),
-              update: { ...toRuleRow(userId, r), deletedAt: null },
+        } else if (op.entity === 'recurringRule') {
+          if (op.op === 'delete') {
+            const { id } = z.object({ id: z.string() }).parse(op.payload)
+            await prisma.recurringRule.updateMany({
+              where: { id, userId },
+              data: { deletedAt: new Date(), active: false },
             })
+          } else {
+            const r = recurringPayload.parse(op.payload)
+            assertLive(r.categoryId)
+            const existing = ruleById.get(r.id)
+            if (existing && existing.userId !== userId) throw new Error('id conflict')
+            if (!existing || (r.updatedAt && new Date(r.updatedAt) >= existing.updatedAt)) {
+              const row = toRuleRow(userId, r)
+              await prisma.recurringRule.upsert({
+                where: { id: r.id },
+                create: row,
+                update: { ...row, deletedAt: null },
+              })
+              ruleById.set(r.id, { id: r.id, userId, updatedAt: row.updatedAt ?? new Date() })
+            }
           }
+        } else {
+          const b = budgetPayload.parse(op.payload)
+          await prisma.budget.upsert({
+            where: { userId_month: { userId, month: b.month } },
+            create: { ...b, userId },
+            update: { amount: b.amount },
+          })
         }
-      } else {
-        const b = budgetPayload.parse(op.payload)
-        await prisma.budget.upsert({
-          where: { userId_month: { userId, month: b.month } },
-          create: { ...b, userId },
-          update: { amount: b.amount },
-        })
       }
-      results.push({ opId: op.opId, ok: true })
+      results[i] = { opId: op.opId, ok: true }
     } catch (err) {
-      results.push({ opId: op.opId, ok: false, error: err instanceof Error ? err.message : 'failed' })
+      results[i] = { opId: op.opId, ok: false, error: err instanceof Error ? err.message : 'failed' }
     }
   }
-  ok(res, { results })
+  await flush()
+  return results
+}
+
+expensesRouter.post('/batch', async (req, res) => {
+  const { operations } = batchSchema.parse(req.body)
+  ok(res, { results: await applyBatch(req.userId, operations) })
 })
 
 expensesRouter.get('/:id', async (req, res) => {
