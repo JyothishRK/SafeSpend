@@ -98,6 +98,14 @@ describe('POST /auth/refresh', () => {
     expect((await post('/refresh', { cookie: 't1' })).status).toBe(200)
   })
 
+  it('prefers the body token over a stale cookie', async () => {
+    seed('old', { revokedAt: new Date(Date.now() - 180_000), replacedBy: 'x' })
+    seed('live')
+    const res = await post('/refresh', { cookie: 'old', body: { refreshToken: 'live' } })
+    expect(res.status).toBe(200)
+    expect(familyRevoked()).toBe(false)
+  })
+
   it('401s with no token', async () => {
     expect((await post('/refresh')).status).toBe(401)
   })

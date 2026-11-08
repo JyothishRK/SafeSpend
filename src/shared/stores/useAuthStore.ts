@@ -8,8 +8,8 @@ interface AuthState {
   /**
    * Persisted (localStorage) so iOS home-screen PWAs survive cold starts: their
    * cookie jar is isolated/evicted, so the httpOnly refresh cookie alone is
-   * unreliable. Trade-off: tokens are readable by XSS; the access JWT is
-   * short-lived and the refresh token rotates.
+   * unreliable. Trade-off: tokens are readable by XSS; the access JWT lasts
+   * 14d and the refresh token rotates with reuse detection.
    */
   accessToken: string | null
   /** Opaque rotating refresh token (cookie is the fallback transport) */

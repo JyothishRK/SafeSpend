@@ -99,10 +99,12 @@ export function cookieOpts(includeMaxAge: boolean) {
   return includeMaxAge ? { ...base, maxAge: env.refreshTokenTtlMs } : base
 }
 
-/** Cookie first (web), body fallback (iOS home-screen PWAs lose the cookie jar). */
+/** Body first, cookie fallback for older clients (a stale cookie must not beat a valid body token). */
 function presentedRefreshToken(req: Request): string | undefined {
-  const t = (req.cookies?.[REFRESH_COOKIE] as unknown) ?? (req.body as { refreshToken?: unknown } | undefined)?.refreshToken
-  return typeof t === 'string' && t ? t : undefined
+  const body = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken
+  if (typeof body === 'string' && body) return body
+  const cookie = req.cookies?.[REFRESH_COOKIE] as unknown
+  return typeof cookie === 'string' && cookie ? cookie : undefined
 }
 
 function setRefreshCookie(res: Response, token: string) {

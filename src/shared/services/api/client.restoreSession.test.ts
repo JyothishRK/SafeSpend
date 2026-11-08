@@ -104,6 +104,8 @@ describe('restoreSession', () => {
 
     expect(await restoreSession()).toBe(true)
     expect(post).toHaveBeenCalledTimes(1)
+    expect(post).toHaveBeenCalledWith('/auth/refresh', { refreshToken: 'r1' })
+    expect(useAuthStore.getState().refreshToken).toBe('r2')
   })
 
   it('refreshes and returns true when authenticated with no accessToken', async () => {
