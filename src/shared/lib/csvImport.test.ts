@@ -66,7 +66,7 @@ describe('parseExpenseCsv', () => {
 
   it('reports row errors', () => {
     const { rows } = parse(
-      'date,amount,title\n2026/01/02,5,A\n2026-06-16,5,B\n2026-06-01,0,C\n2026-06-01,-5,D\n2026-06-01,5,',
+      'date,amount,title\n2026/01/02,5,A\n2026-06-16,5,B\n2026-06-01,0,C\n2026-06-01,-5,D\n2026-06-01,5,\n2026-06-01,0.001,E',
     )
     expect(rows.map((r) => r.errors[0])).toEqual([
       'Invalid date (use YYYY-MM-DD)',
@@ -74,6 +74,7 @@ describe('parseExpenseCsv', () => {
       'Amount must be greater than 0',
       'Amount must be greater than 0',
       'Missing title',
+      'Amount must be greater than 0',
     ])
     expect(rows.every((r) => !r.input)).toBe(true)
   })

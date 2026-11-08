@@ -155,8 +155,10 @@ export default function ProfilePage() {
   }
 
   const onImport = (inputs: ExpenseInput[]) => {
+    const total = importState?.rows.length ?? inputs.length
     const n = useDataStore.getState().addExpenses(inputs).length
-    const skipped = (importState?.rows.length ?? n) - n
+    const skipped = total - n
+    setImportState(null)
     toast(`Imported ${n} expenses${skipped ? `, skipped ${skipped}` : ''}`, 'success')
     setImportOpen(false)
   }

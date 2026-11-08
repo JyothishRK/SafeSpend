@@ -98,7 +98,8 @@ export function parseExpenseCsv(
     }
 
     const amountNum = Number(amountRaw.replace(/,/g, ''))
-    if (!Number.isFinite(amountNum) || amountNum <= 0 || amountRaw === '') {
+    const minor = Number.isFinite(amountNum) ? toMinor(amountNum) : 0
+    if (amountRaw === '' || minor <= 0) {
       errors.push('Amount must be greater than 0')
     }
     if (!title) errors.push('Missing title')
@@ -114,7 +115,7 @@ export function parseExpenseCsv(
     const row: ImportRow = { line, errors, raw: { date, title, amount: amountRaw } }
     if (errors.length === 0) {
       row.input = {
-        amount: toMinor(amountNum),
+        amount: minor,
         title,
         categoryId,
         occurredAt,

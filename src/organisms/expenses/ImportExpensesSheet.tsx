@@ -1,5 +1,6 @@
 import { Button } from '@/atoms/button'
 import { Sheet, SheetContent } from '@/atoms/sheet'
+import { localDayKey } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
 import type { ImportRow } from '@/shared/lib/csvImport'
 import type { ExpenseInput } from '@/shared/stores/useDataStore'
@@ -48,7 +49,7 @@ export function ImportExpensesSheet({
                 >
                   <div className="min-w-0">
                     <p className="truncate text-[13px] font-medium">{v.title}</p>
-                    <p className="text-[12px] text-muted-foreground">{v.occurredAt.slice(0, 10)}</p>
+                    <p className="text-[12px] text-muted-foreground">{localDayKey(v.occurredAt)}</p>
                   </div>
                   <p className="tnum text-[13px] font-semibold">{formatMoney(v.amount, currency)}</p>
                 </div>

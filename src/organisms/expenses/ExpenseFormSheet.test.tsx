@@ -70,12 +70,9 @@ describe('ExpenseFormSheet', () => {
     renderSheet()
 
     await fillMinimalValidExpense(user)
-    // Push the *time* into the future rather than the date: the date input carries
-    // a native `max={today}` attribute, so a future date gets blocked by the
-    // browser's own constraint validation before the click's "submit" event is
-    // even dispatched — the zod superRefine (and its inline errors) never runs.
-    // The time input has no such constraint, so it's the reliable way to exercise
-    // the JS-level future-datetime check end to end.
+    // The form is noValidate: zod does all validation and native constraints
+    // (like the date input's max) are off. Pushing the *time* into the future
+    // exercises the JS-level future-datetime check end to end.
     await user.click(screen.getByRole('button', { name: /more details/i }))
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '23:59' } })
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
