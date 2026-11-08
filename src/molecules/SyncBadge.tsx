@@ -6,6 +6,7 @@ import {
   countPending,
   getSyncStatusSnapshot,
   subscribeSyncStatus,
+  syncWithServer,
 } from '@/shared/services/sync/outbox'
 import { useDataStore } from '@/shared/stores/useDataStore'
 
@@ -44,7 +45,13 @@ export function SyncBadge() {
     return (
       <div role="status" className={`${ROW} text-warning`}>
         <AlertCircle className="size-3" />
-        Couldn't sync — will retry
+        <button
+          type="button"
+          onClick={() => void syncWithServer()}
+          className="underline underline-offset-2"
+        >
+          Couldn't sync — tap to retry
+        </button>
       </div>
     )
   }

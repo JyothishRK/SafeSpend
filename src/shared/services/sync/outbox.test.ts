@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countParked, countPending, scheduleSync, syncWithServer } from './outbox'
+import { countParked, countPending, getSyncStatusSnapshot, scheduleSync, syncWithServer } from './outbox'
 import { syncApi } from '@/shared/services/api/endpoints'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -112,5 +112,135 @@ describe('outbox drain', () => {
 
     expect(pushBatch).not.toHaveBeenCalled()
     expect(useDataStore.getState().outbox).toHaveLength(1)
+  })
+
+  it('pushes the outbox in sequential chunks of 25', async () => {
+    useDataStore.setState({
+      outbox: Array.from({ length: 60 }, (_, i) => op(`o${i}`)),
+    })
+    pushBatch.mockImplementation(async (ops) => ops.map((o) => ({ opId: o.opId, ok: true })))
+
+    await syncWithServer()
+
+    expect(pushBatch.mock.calls.map((c) => c[0].length)).toEqual([25, 25, 10])
+    expect(pushBatch.mock.calls[0][0][0].opId).toBe('o0')
+    expect(pushBatch.mock.calls[2][0][0].opId).toBe('o50')
+    expect(useDataStore.getState().outbox).toHaveLength(0)
+  })
+
+  it('keeps cleared chunks, stops, still pulls when a later chunk fails', async () => {
+    useDataStore.setState({
+      outbox: Array.from({ length: 60 }, (_, i) => op(`o${i}`)),
+    })
+    pushBatch
+      .mockImplementationOnce(async (ops) => ops.map((o) => ({ opId: o.opId, ok: true })))
+      .mockRejectedValueOnce(new Error('500'))
+
+    await syncWithServer()
+
+    expect(pushBatch).toHaveBeenCalledTimes(2)
+    expect(useDataStore.getState().outbox).toHaveLength(35)
+    expect(pull).toHaveBeenCalled()
+    expect(getSyncStatusSnapshot().lastError).toBe('server')
+  })
+
+  it('still merges unrelated remote rows when the push rejects', async () => {
+    useDataStore.setState({ outbox: [op('a')], expenses: [] })
+    pushBatch.mockRejectedValue(new Error('500'))
+    pull.mockResolvedValue({ ...emptyPull, expenses: [remoteExpense('r1')] })
+
+    await syncWithServer()
+
+    expect(useDataStore.getState().expenses.map((e) => e.id)).toEqual(['r1'])
+    expect(getSyncStatusSnapshot().lastError).toBe('server')
+  })
+})
+
+function remoteExpense(id: string, over: Record<string, unknown> = {}) {
+  return {
+    id,
+    amount: 500,
+    title: 'remote',
+    note: null,
+    categoryId: 'c',
+    occurredAt: '2026-01-01T00:00:00.000Z',
+    paymentMethod: 'cash',
+    merchant: null,
+    location: null,
+    isRecurring: false,
+    recurringRuleId: null,
+    createdAt: '',
+    updatedAt: '2026-02-01T00:00:00.000Z',
+    deletedAt: null,
+    ...over,
+  } as never
+}
+
+describe('mergeRemote with un-pushed ops', () => {
+  const local = { id: 'e1', title: 'local', amount: 1 } as never
+  const snap = (over: Record<string, unknown>) => ({ ...emptyPull, ...over })
+
+  beforeEach(() => {
+    useDataStore.setState({ expenses: [local], outbox: [], lastSyncAt: 'old' })
+  })
+
+  it('keeps a local expense with a pending update when remote is newer or deleted', () => {
+    useDataStore.setState({
+      outbox: [op('u', { op: 'update', payload: { id: 'e1' } })],
+    })
+    useDataStore.getState().mergeRemote(snap({ expenses: [remoteExpense('e1')] }))
+    expect(useDataStore.getState().expenses[0].title).toBe('local')
+    useDataStore.getState().mergeRemote(snap({ expenses: [remoteExpense('e1', { deletedAt: 'x' })] }))
+    expect(useDataStore.getState().expenses).toHaveLength(1)
+  })
+
+  it('protects categories and rules with pending ops', () => {
+    useDataStore.setState({
+      categories: [{ id: 'k1', name: 'mine' } as never],
+      recurringRules: [{ id: 'r1', title: 'mine', nextRunAt: '' } as never],
+      outbox: [
+        op('c', { entity: 'category', op: 'update', payload: { id: 'k1' } }),
+        op('r', {
+          entity: 'recurringRule',
+          op: 'update',
+          payload: { id: 'r1' },
+        }),
+      ],
+    })
+    useDataStore.getState().mergeRemote(
+      snap({
+        categories: [
+          {
+            id: 'k1',
+            name: 'theirs',
+            icon: '',
+            color: '',
+            isDefault: false,
+            sortOrder: 0,
+            deletedAt: 'x',
+          },
+        ],
+        recurringRules: [{ id: 'r1', title: 'theirs', nextRunAt: '', deletedAt: 'x' }],
+      }),
+    )
+    expect(useDataStore.getState().categories[0].name).toBe('mine')
+    expect(useDataStore.getState().recurringRules[0].title).toBe('mine')
+  })
+
+  it('does not let a parked op protect a row', () => {
+    useDataStore.setState({
+      outbox: [op('u', { payload: { id: 'e1' }, status: 'parked' })],
+    })
+    useDataStore.getState().mergeRemote(snap({ expenses: [remoteExpense('e1')] }))
+    expect(useDataStore.getState().expenses[0].title).toBe('remote')
+  })
+
+  it('holds lastSyncAt when something was skipped, advances otherwise', () => {
+    useDataStore.setState({ outbox: [op('u', { payload: { id: 'e1' } })] })
+    useDataStore.getState().mergeRemote(snap({ expenses: [remoteExpense('e1')] }))
+    expect(useDataStore.getState().lastSyncAt).toBe('old')
+    useDataStore.setState({ outbox: [] })
+    useDataStore.getState().mergeRemote(snap({ expenses: [remoteExpense('e1')] }))
+    expect(useDataStore.getState().lastSyncAt).toBe(emptyPull.serverTime)
   })
 })
