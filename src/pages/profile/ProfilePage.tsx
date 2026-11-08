@@ -10,11 +10,12 @@ import {
   Pencil,
   Shapes,
   Trash2,
+  Upload,
   UserPlus,
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/molecules/ConfirmDialog'
 import { Badge } from '@/atoms/badge'
@@ -25,6 +26,8 @@ import { Select } from '@/atoms/select'
 import { Switch } from '@/atoms/switch'
 import { CURRENCIES } from '@/constants/payments'
 import { BudgetSheet } from '@/organisms/budget/BudgetSheet'
+import { ImportExpensesSheet } from '@/organisms/expenses/ImportExpensesSheet'
+import { parseExpenseCsv, type ImportRow } from '@/shared/lib/csvImport'
 import { expensesToCsv, downloadFile } from '@/pages/profile/lib/csv'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
@@ -33,7 +36,7 @@ import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
 import { getPendingCount, retryParkedOp, syncWithServer } from '@/shared/services/sync/outbox'
 import { subscribeToPush } from '@/pages/profile/services/subscribe'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
-import { useDataStore } from '@/shared/stores/useDataStore'
+import { useDataStore, type ExpenseInput } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 import type { NotificationPrefs, OutboxOp, Theme } from '@/types'
@@ -133,7 +136,32 @@ export default function ProfilePage() {
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState(name)
   const [nameError, setNameError] = useState('')
+  const [importState, setImportState] = useState<{ fileName: string; rows: ImportRow[] } | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
+
+  const onFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const { rows, headerError } = parseExpenseCsv(await file.text(), categories)
+    if (headerError) toast(headerError, 'error')
+    else if (rows.length === 0) toast('No rows found', 'error')
+    else {
+      setImportState({ fileName: file.name, rows })
+      setImportOpen(true)
+    }
+  }
+
+  const onImport = (inputs: ExpenseInput[]) => {
+    const total = importState?.rows.length ?? inputs.length
+    const n = useDataStore.getState().addExpenses(inputs).length
+    const skipped = total - n
+    setImportState(null)
+    toast(`Imported ${n} expenses${skipped ? `, skipped ${skipped}` : ''}`, 'success')
+    setImportOpen(false)
+  }
 
   const initials = name
     .split(' ')
@@ -359,6 +387,20 @@ export default function ProfilePage() {
           detail={`${expenses.length} expenses — opens in Excel/Sheets`}
           onClick={exportCsv}
         />
+        <Row
+          icon={Upload}
+          label="Import from CSV"
+          detail="date, amount, title (+ category, note, paymentMethod)"
+          onClick={() => fileRef.current?.click()}
+        />
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".csv,text/csv"
+          className="hidden"
+          aria-label="CSV file"
+          onChange={(e) => void onFileChosen(e)}
+        />
         {isApiEnabled && auth.mode === 'authenticated' && (
           <>
             <Row
@@ -445,6 +487,14 @@ export default function ProfilePage() {
       </p>
 
       <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} />
+      <ImportExpensesSheet
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        fileName={importState?.fileName ?? ''}
+        rows={importState?.rows ?? []}
+        currency={currency}
+        onImport={onImport}
+      />
       <ConfirmDialog
         open={resetOpen}
         onOpenChange={(o) => {

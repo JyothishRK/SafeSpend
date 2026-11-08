@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
@@ -70,12 +70,9 @@ describe('ExpenseFormSheet', () => {
     renderSheet()
 
     await fillMinimalValidExpense(user)
-    // Push the *time* into the future rather than the date: the date input carries
-    // a native `max={today}` attribute, so a future date gets blocked by the
-    // browser's own constraint validation before the click's "submit" event is
-    // even dispatched — the zod superRefine (and its inline errors) never runs.
-    // The time input has no such constraint, so it's the reliable way to exercise
-    // the JS-level future-datetime check end to end.
+    // The form is noValidate: zod does all validation and native constraints
+    // (like the date input's max) are off. Pushing the *time* into the future
+    // exercises the JS-level future-datetime check end to end.
     await user.click(screen.getByRole('button', { name: /more details/i }))
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '23:59' } })
     await user.click(screen.getByRole('button', { name: 'Add expense' }))
@@ -149,5 +146,79 @@ describe('ExpenseFormSheet', () => {
     renderSheet()
     const fallback = DEFAULT_CATEGORIES.find((c) => c.id === FALLBACK_CATEGORY_ID)
     expect(screen.getByRole('button', { name: fallback!.name })).toBeInTheDocument()
+  })
+
+  describe('split bill', () => {
+    async function openSplit(user: ReturnType<typeof userEvent.setup>, total: string, people: string) {
+      await user.click(screen.getByRole('button', { name: DEFAULT_CATEGORIES[0]!.name }))
+      await user.type(screen.getByLabelText('Title'), 'Dinner')
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      await user.click(screen.getByRole('switch', { name: 'Split' }))
+      fireEvent.change(screen.getByLabelText('Total bill'), { target: { value: total } })
+      fireEvent.change(screen.getByLabelText('People'), { target: { value: people } })
+    }
+
+    it('computes a readonly share and saves it with a note prefix', async () => {
+      const user = userEvent.setup()
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await openSplit(user, '902', '2')
+      const amount = screen.getByLabelText('Amount') as HTMLInputElement
+      await waitFor(() => expect(amount.value).toBe('451'))
+      expect(amount).toHaveAttribute('readonly')
+      await user.click(screen.getByRole('button', { name: 'Add expense' }))
+      const e = useDataStore.getState().expenses[0]
+      expect(e?.amount).toBe(45100)
+      expect(e?.note).toBe('Split: ₹902.00 / 2')
+    })
+
+    it('keeps the user note after the prefix and rounds the share', async () => {
+      const user = userEvent.setup()
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await openSplit(user, '100', '3')
+      await user.type(screen.getByLabelText('Note'), 'dinner')
+      await user.click(screen.getByRole('button', { name: 'Add expense' }))
+      const e = useDataStore.getState().expenses[0]
+      expect(e?.amount).toBe(3333)
+      expect(e?.note).toBe('Split: ₹100.00 / 3 · dinner')
+    })
+
+    it('rejects fewer than 2 people', async () => {
+      const user = userEvent.setup()
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await openSplit(user, '100', '1')
+      await user.click(screen.getByRole('button', { name: 'Add expense' }))
+      expect(await screen.findByText('At least 2 people')).toBeInTheDocument()
+      expect(useDataStore.getState().expenses).toHaveLength(0)
+    })
+
+    it('prefills split fields when editing and keeps a single prefix on save', async () => {
+      const user = userEvent.setup()
+      const expense = {
+        id: 'x',
+        title: 'Dinner',
+        amount: 45100,
+        categoryId: DEFAULT_CATEGORIES[0]!.id,
+        occurredAt: new Date(Date.now() - 3600_000).toISOString(),
+        paymentMethod: 'upi' as const,
+        note: 'Split: ₹902.00 / 2 · dinner',
+        isRecurring: false,
+        createdAt: '',
+        updatedAt: '',
+      }
+      useDataStore.setState({ expenses: [expense] })
+      useUiStore.setState({ expenseSheet: { open: true, expense } })
+      renderSheet()
+      expect(await screen.findByRole('switch', { name: 'Split' })).toBeChecked()
+      expect(screen.getByLabelText('Total bill')).toHaveValue(902)
+      expect(screen.getByLabelText('People')).toHaveValue(2)
+      expect(screen.getByLabelText('Note')).toHaveValue('dinner')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      const e = useDataStore.getState().expenses[0]
+      expect(e?.note).toBe('Split: ₹902.00 / 2 · dinner')
+      expect(e?.amount).toBe(45100)
+    })
   })
 })

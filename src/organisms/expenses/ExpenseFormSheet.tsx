@@ -40,8 +40,19 @@ const schema = z
     location: z.string(),
     isRecurring: z.boolean(),
     recurringFrequency: z.enum(['daily', 'weekly', 'monthly']),
+    isSplit: z.boolean(),
+    splitTotal: z.string(),
+    splitPeople: z.string(),
   })
   .superRefine((v, ctx) => {
+    if (v.isSplit) {
+      if (!(Number.parseFloat(v.splitTotal) > 0)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Enter the total bill', path: ['splitTotal'] })
+      }
+      if (!/^\d+$/.test(v.splitPeople) || Number(v.splitPeople) < 2) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At least 2 people', path: ['splitPeople'] })
+      }
+    }
     if (new Date(`${v.date}T${v.time}`) > new Date()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['date'] })
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['time'] })
@@ -49,6 +60,15 @@ const schema = z
   })
 
 type FormValues = z.infer<typeof schema>
+
+const SPLIT_NOTE = /^Split: \D*([\d,.]+) \/ (\d+)(?: · ([\s\S]*))?$/
+
+/** Your share of a bill in minor units, or null while the split fields are incomplete. */
+function shareMinor(total: string, people: string): number | null {
+  const t = toMinor(total)
+  if (!(t > 0) || !/^\d+$/.test(people) || Number(people) < 2) return null
+  return Math.round(t / Number(people))
+}
 
 function defaults(date: Date): FormValues {
   return {
@@ -63,6 +83,9 @@ function defaults(date: Date): FormValues {
     location: '',
     isRecurring: false,
     recurringFrequency: 'monthly' as RecurringFrequency,
+    isSplit: false,
+    splitTotal: '',
+    splitPeople: '2',
   }
 }
 
@@ -84,31 +107,49 @@ export function ExpenseFormSheet() {
     setShowMore(false)
     if (expense) {
       const d = new Date(expense.occurredAt)
+      const m = SPLIT_NOTE.exec(expense.note ?? '')
       form.reset({
         amount: toMajorString(expense.amount),
         title: expense.title,
         categoryId: expense.categoryId,
         date: format(d, 'yyyy-MM-dd'),
         time: format(d, 'HH:mm'),
-        note: expense.note ?? '',
+        note: m ? (m[3] ?? '') : (expense.note ?? ''),
         paymentMethod: expense.paymentMethod,
         merchant: expense.merchant ?? '',
         location: expense.location ?? '',
         isRecurring: expense.isRecurring,
         recurringFrequency: 'monthly',
+        isSplit: Boolean(m),
+        splitTotal: m ? (m[1] ?? '').replace(/,/g, '') : '',
+        splitPeople: m ? (m[2] ?? '2') : '2',
       })
+      if (m) setShowMore(true)
     } else {
       form.reset(defaults(defaultDate ?? new Date()))
     }
   }, [open, expense, defaultDate, form])
 
+  const [isSplit, splitTotal, splitPeople] = form.watch(['isSplit', 'splitTotal', 'splitPeople'])
+
+  useEffect(() => {
+    if (!isSplit) return
+    const share = shareMinor(splitTotal, splitPeople)
+    const next = share === null ? '' : toMajorString(share)
+    if (form.getValues('amount') !== next) form.setValue('amount', next, { shouldDirty: true })
+  }, [isSplit, splitTotal, splitPeople, form])
+
   const onSubmit = (v: FormValues) => {
+    const share = v.isSplit ? shareMinor(v.splitTotal, v.splitPeople) : null
+    const splitPrefix = v.isSplit
+      ? `Split: ${currencySymbol(currency)}${(toMinor(v.splitTotal) / 100).toFixed(2)} / ${Number(v.splitPeople)}`
+      : ''
     const input = {
-      amount: toMinor(v.amount),
+      amount: share ?? toMinor(v.amount),
       title: v.title.trim(),
       categoryId: v.categoryId,
       occurredAt: new Date(`${v.date}T${v.time}`).toISOString(),
-      note: v.note.trim() || undefined,
+      note: [splitPrefix, v.note.trim()].filter(Boolean).join(' · ') || undefined,
       paymentMethod: v.paymentMethod as PaymentMethod,
       merchant: v.merchant.trim() || undefined,
       location: v.location.trim() || undefined,
@@ -166,8 +207,8 @@ export function ExpenseFormSheet() {
   const { errors: err, isDirty } = form.formState
 
   useEffect(() => {
-    if (err.time) setShowMore(true)
-  }, [err.time])
+    if (err.time || err.splitTotal || err.splitPeople) setShowMore(true)
+  }, [err.time, err.splitTotal, err.splitPeople])
 
   return (
     <>
@@ -183,7 +224,7 @@ export function ExpenseFormSheet() {
       }}
     >
       <SheetContent title={editing ? 'Edit expense' : 'Add expense'}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 pt-2">
+        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5 pt-2">
           <div>
             <Label htmlFor="amount">Amount</Label>
             <div className="relative mt-1.5">
@@ -196,12 +237,14 @@ export function ExpenseFormSheet() {
                 inputMode="decimal"
                 step="0.01"
                 min="0"
+                readOnly={isSplit}
                 placeholder="0"
                 autoFocus={!editing}
                 className="tnum h-16 pl-10 text-3xl font-bold"
                 {...form.register('amount')}
               />
             </div>
+            {isSplit && <p className="mt-1 text-[12px] text-muted-foreground">Your share of the split bill</p>}
             {err.amount && <p className="mt-1 text-[12px] text-destructive">{err.amount.message}</p>}
           </div>
 
@@ -342,6 +385,55 @@ export function ExpenseFormSheet() {
                   <Input id="location" placeholder="Optional" className="mt-1.5" {...form.register('location')} />
                 </div>
               </div>
+
+              <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3">
+                <div>
+                  <p className="text-[14px] font-medium">Split bill</p>
+                  <p className="text-[12px] text-muted-foreground">Your share of a shared bill</p>
+                </div>
+                <Controller
+                  control={form.control}
+                  name="isSplit"
+                  render={({ field }) => (
+                    <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Split" />
+                  )}
+                />
+              </div>
+
+              {isSplit && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="splitTotal">Total bill</Label>
+                    <Input
+                      id="splitTotal"
+                      type="number"
+                      inputMode="decimal"
+                      step="0.01"
+                      min="0"
+                      className="mt-1.5"
+                      {...form.register('splitTotal')}
+                    />
+                    {err.splitTotal && (
+                      <p className="mt-1 text-[12px] text-destructive">{err.splitTotal.message}</p>
+                    )}
+                  </div>
+                  <div>
+                    <Label htmlFor="splitPeople">People</Label>
+                    <Input
+                      id="splitPeople"
+                      type="number"
+                      inputMode="numeric"
+                      min="2"
+                      step="1"
+                      className="mt-1.5"
+                      {...form.register('splitPeople')}
+                    />
+                    {err.splitPeople && (
+                      <p className="mt-1 text-[12px] text-destructive">{err.splitPeople.message}</p>
+                    )}
+                  </div>
+                </div>
+              )}
 
               <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3">
                 <div>

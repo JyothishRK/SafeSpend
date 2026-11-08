@@ -1,0 +1,49 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_CATEGORIES } from '@/constants/categories'
+import { scheduleSync } from '@/shared/services/sync/outbox'
+import { useDataStore, type ExpenseInput } from './useDataStore'
+
+vi.mock('@/shared/services/sync/outbox', () => ({ scheduleSync: vi.fn() }))
+
+const input = (title: string): ExpenseInput => ({
+  title,
+  amount: 100,
+  categoryId: 'cat-food',
+  occurredAt: new Date().toISOString(),
+  paymentMethod: 'upi',
+  isRecurring: false,
+})
+
+describe('addExpenses', () => {
+  afterEach(() => {
+    useDataStore.setState({ expenses: [], outbox: [], categories: DEFAULT_CATEGORIES })
+    vi.clearAllMocks()
+  })
+
+  it('adds all in one update with outbox ops and one sync', () => {
+    useDataStore.getState().addExpense(input('old'))
+    vi.clearAllMocks()
+    const listener = vi.fn()
+    const unsub = useDataStore.subscribe(listener)
+    const created = useDataStore.getState().addExpenses([input('a'), input('b'), input('c')])
+    unsub()
+
+    const { expenses, outbox } = useDataStore.getState()
+    expect(created).toHaveLength(3)
+    expect(expenses).toHaveLength(4)
+    expect(expenses.slice(0, 3).map((e) => e.title)).toEqual(['a', 'b', 'c'])
+    expect(expenses[3]?.title).toBe('old')
+    expect(new Set(expenses.map((e) => e.id)).size).toBe(4)
+    const pending = outbox.filter((o) => o.status === 'pending' && o.entity === 'expense' && o.op === 'create')
+    expect(pending).toHaveLength(4)
+    expect(scheduleSync).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it('does nothing for an empty list', () => {
+    const before = useDataStore.getState()
+    expect(before.addExpenses([])).toEqual([])
+    expect(useDataStore.getState()).toBe(before)
+    expect(scheduleSync).not.toHaveBeenCalled()
+  })
+})
