@@ -31,11 +31,11 @@ export default function LoginPage() {
   const onSubmit = async (v: FormValues) => {
     setLoading(true)
     try {
-      const { user, accessToken } = await authApi.login(v)
+      const { user, accessToken, refreshToken } = await authApi.login(v)
       // Clear any ledger belonging to someone else *before* the session
       // attaches, so the drain can't upload it into this account.
       prepareForAccount(user.id)
-      useAuthStore.getState().setSession(user, accessToken)
+      useAuthStore.getState().setSession(user, accessToken, refreshToken)
       void syncWithServer()
       toast(`Welcome back, ${user.name.split(' ')[0]}!`, 'success')
       navigate('/', { replace: true })

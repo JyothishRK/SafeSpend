@@ -42,7 +42,7 @@ export default function RegisterPage() {
       const input = { name: v.name.trim(), email: v.email, password: v.password }
       // Guests upgrade in place — their on-device data is imported server-side
       const data = useDataStore.getState()
-      const { user, accessToken } = wasGuest
+      const { user, accessToken, refreshToken } = wasGuest
         ? await authApi.upgradeGuest({
             ...input,
             snapshot: {
@@ -58,7 +58,7 @@ export default function RegisterPage() {
       prepareForAccount(user.id, { guestUpgrade: wasGuest })
       // Guest data was bulk-imported — skip replaying the accumulated outbox.
       if (wasGuest) useDataStore.getState().flushOutbox()
-      useAuthStore.getState().setSession(user, accessToken)
+      useAuthStore.getState().setSession(user, accessToken, refreshToken)
       toast('Account created — welcome!', 'success')
       navigate('/', { replace: true })
     } catch (err) {
