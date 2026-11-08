@@ -29,6 +29,7 @@ interface DataState {
   lastSyncAt: string | null
 
   addExpense: (input: ExpenseInput) => Expense
+  addExpenses: (inputs: ExpenseInput[]) => Expense[]
   updateExpense: (id: string, patch: Partial<ExpenseInput>) => void
   deleteExpense: (id: string) => void
   addCategory: (input: CategoryInput) => Category
@@ -97,6 +98,22 @@ export const useDataStore = create<DataState>()(
         }))
         scheduleSync()
         return expense
+      },
+
+      addExpenses: (inputs) => {
+        if (inputs.length === 0) return []
+        const created: Expense[] = inputs.map((input) => ({
+          ...input,
+          id: uuid(),
+          createdAt: nowIso(),
+          updatedAt: nowIso(),
+        }))
+        set((s) => ({
+          expenses: [...created, ...s.expenses],
+          outbox: [...s.outbox, ...created.map((e) => op('expense', 'create', e))],
+        }))
+        scheduleSync()
+        return created
       },
 
       updateExpense: (id, patch) => {
