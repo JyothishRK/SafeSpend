@@ -4,6 +4,7 @@
  * surface a friendly message instead of a network failure.
  */
 import type { Budget, Category, Expense, NotificationPrefs, OutboxOp, RecurringRule, User } from '@/types'
+import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { api, ApiNotConfiguredError, isApiEnabled } from './client'
 
 function requireApi() {
@@ -13,6 +14,7 @@ function requireApi() {
 interface AuthResponse {
   user: User
   accessToken: string
+  refreshToken: string
 }
 
 export const authApi = {
@@ -28,7 +30,10 @@ export const authApi = {
   },
   async logout() {
     if (!isApiEnabled) return
-    await api.post('/auth/logout').catch(() => {})
+    // Read synchronously, before any await: callers do `void authApi.logout(); auth.logout()`
+    // which clears the store on the same tick.
+    const { refreshToken } = useAuthStore.getState()
+    await api.post('/auth/logout', { refreshToken }).catch(() => {})
   },
   async forgotPassword(email: string) {
     requireApi()

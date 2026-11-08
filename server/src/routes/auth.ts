@@ -11,6 +11,9 @@ import { rateLimit } from '../middleware/rateLimit.js'
 
 const REFRESH_COOKIE = 'refresh_token'
 const COOKIE_PATH = '/api/v1/auth'
+/** A just-rotated token stays usable this long, so a client that lost the
+ * rotation response (iOS suspend, flaky network) can retry without a logout. */
+const ROTATION_GRACE_MS = 2 * 60_000
 
 const credentials = {
   name: z.string().trim().min(2).max(80),
@@ -96,6 +99,14 @@ export function cookieOpts(includeMaxAge: boolean) {
   return includeMaxAge ? { ...base, maxAge: env.refreshTokenTtlMs } : base
 }
 
+/** Body first, cookie fallback for older clients (a stale cookie must not beat a valid body token). */
+function presentedRefreshToken(req: Request): string | undefined {
+  const body = (req.body as { refreshToken?: unknown } | undefined)?.refreshToken
+  if (typeof body === 'string' && body) return body
+  const cookie = req.cookies?.[REFRESH_COOKIE] as unknown
+  return typeof cookie === 'string' && cookie ? cookie : undefined
+}
+
 function setRefreshCookie(res: Response, token: string) {
   res.cookie(REFRESH_COOKIE, token, cookieOpts(true))
 }
@@ -127,7 +138,7 @@ async function issueSession(
     })
   }
   setRefreshCookie(res, token)
-  return signAccessToken({ sub: user.id, email: user.email })
+  return { accessToken: signAccessToken({ sub: user.id, email: user.email }), refreshToken: token }
 }
 
 /** `db` is the transaction client during guest upgrade so the account and its
@@ -154,8 +165,8 @@ authRouter.post('/register', authLimiter, async (req, res) => {
   await prisma.category.createMany({
     data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })),
   })
-  const accessToken = await issueSession(req, res, user)
-  ok(res, { user: publicUser(user), accessToken }, 201)
+  const tokens = await issueSession(req, res, user)
+  ok(res, { user: publicUser(user), ...tokens }, 201)
 })
 
 // Guest → account: same as register, but imports the device's local data.
@@ -206,8 +217,8 @@ authRouter.post('/guest/upgrade', authLimiter, async (req, res) => {
     }
   })
 
-  const accessToken = await issueSession(req, res, user)
-  ok(res, { user: publicUser(user), accessToken, imported }, 201)
+  const tokens = await issueSession(req, res, user)
+  ok(res, { user: publicUser(user), ...tokens, imported }, 201)
 })
 
 authRouter.post('/login', authLimiter, async (req, res) => {
@@ -216,12 +227,12 @@ authRouter.post('/login', authLimiter, async (req, res) => {
   if (!user || !verifyPassword(input.password, user.passwordHash)) {
     throw new HttpError('UNAUTHORIZED', 'Incorrect email or password')
   }
-  const accessToken = await issueSession(req, res, user)
-  ok(res, { user: publicUser(user), accessToken })
+  const tokens = await issueSession(req, res, user)
+  ok(res, { user: publicUser(user), ...tokens })
 })
 
 authRouter.post('/refresh', async (req, res) => {
-  const presented = req.cookies?.[REFRESH_COOKIE] as string | undefined
+  const presented = presentedRefreshToken(req)
   if (!presented) throw new HttpError('UNAUTHORIZED', 'No refresh token')
 
   const row = await prisma.refreshToken.findUnique({
@@ -230,8 +241,11 @@ authRouter.post('/refresh', async (req, res) => {
   })
   if (!row || row.expiresAt < new Date()) throw new HttpError('UNAUTHORIZED', 'Invalid refresh token')
 
-  // Reuse of a rotated/revoked token ⇒ theft signal: kill the whole family.
-  if (row.revokedAt || row.replacedBy) {
+  const inGrace =
+    !!row.replacedBy && !!row.revokedAt && Date.now() - row.revokedAt.getTime() < ROTATION_GRACE_MS
+
+  // Reuse of a rotated/revoked token outside the grace window ⇒ theft signal: kill the whole family.
+  if ((row.revokedAt || row.replacedBy) && !inGrace) {
     await prisma.refreshToken.updateMany({
       where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
@@ -240,26 +254,32 @@ authRouter.post('/refresh', async (req, res) => {
   }
 
   const { token, hash } = newOpaqueToken()
-  await prisma.$transaction([
-    prisma.refreshToken.create({
-      data: {
-        userId: row.userId,
-        tokenHash: hash,
-        familyId: row.familyId,
-        expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
-      },
-    }),
-    prisma.refreshToken.update({
-      where: { id: row.id },
-      data: { revokedAt: new Date(), replacedBy: hash },
-    }),
-  ])
+  const newRow = {
+    userId: row.userId,
+    tokenHash: hash,
+    familyId: row.familyId,
+    expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
+  }
+  if (inGrace) {
+    // Family already fully revoked (logout / reset / theft) ⇒ grace must not resurrect it.
+    const live = await prisma.refreshToken.count({ where: { familyId: row.familyId, revokedAt: null } })
+    if (!live) throw new HttpError('UNAUTHORIZED', 'Invalid refresh token')
+    await prisma.refreshToken.create({ data: newRow })
+  } else {
+    await prisma.$transaction([
+      prisma.refreshToken.create({ data: newRow }),
+      prisma.refreshToken.update({
+        where: { id: row.id },
+        data: { revokedAt: new Date(), replacedBy: hash },
+      }),
+    ])
+  }
   setRefreshCookie(res, token)
-  ok(res, { accessToken: signAccessToken({ sub: row.userId, email: row.user.email }) })
+  ok(res, { accessToken: signAccessToken({ sub: row.userId, email: row.user.email }), refreshToken: token })
 })
 
 authRouter.post('/logout', async (req, res) => {
-  const presented = req.cookies?.[REFRESH_COOKIE] as string | undefined
+  const presented = presentedRefreshToken(req)
   if (presented) {
     const row = await prisma.refreshToken.findUnique({ where: { tokenHash: sha256(presented) } })
     if (row) {

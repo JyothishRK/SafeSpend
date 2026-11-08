@@ -51,7 +51,7 @@ export class ApiNotConfiguredError extends Error {
 
 export const api = axios.create({
   baseURL: API_URL ? `${API_URL}/api/v1` : '/api/v1',
-  withCredentials: true, // refresh token travels as httpOnly cookie
+  withCredentials: true, // refresh cookie is the fallback; the token is also sent in the body
   timeout: 35000, // Render cold boots can take ~26-28s; give them room to succeed
 })
 
@@ -79,11 +79,13 @@ let refreshPromise: Promise<string> | null = null
 
 async function refreshAccessToken(): Promise<string> {
   refreshPromise ??= api
-    .post<{ data: { accessToken: string } }>('/auth/refresh')
+    .post<{ data: { accessToken: string; refreshToken: string } }>('/auth/refresh', {
+      refreshToken: useAuthStore.getState().refreshToken,
+    })
     .then((res) => {
-      const token = res.data.data.accessToken
-      useAuthStore.getState().setAccessToken(token)
-      return token
+      const d = res.data.data
+      useAuthStore.getState().setTokens(d.accessToken, d.refreshToken)
+      return d.accessToken
     })
     .finally(() => {
       refreshPromise = null
@@ -102,10 +104,29 @@ function waitForAuthHydration(): Promise<void> {
   })
 }
 
+/** True when the JWT's `exp` is more than `skewMs` in the future. */
+function isJwtUnexpired(token: string, skewMs = 60_000): boolean {
+  try {
+    const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const { exp } = JSON.parse(atob(b64)) as { exp?: number }
+    return typeof exp === 'number' && exp * 1000 - Date.now() > skewMs
+  } catch {
+    return false
+  }
+}
+
+/** The server answered and rejected our credentials (vs. network/5xx trouble). */
+function isAuthRejection(e: unknown): boolean {
+  const status = axios.isAxiosError(e) ? e.response?.status : undefined
+  return status === 401 || status === 403
+}
+
 /**
- * Cold-boot session restore: if we were authenticated last visit but the
- * access JWT is memory-only (null after reload), exchange the httpOnly
- * refresh cookie for a new access token before any authenticated traffic.
+ * Cold-boot session restore. Access + refresh tokens are persisted, so an
+ * unexpired access JWT restores with no network call. Otherwise exchange the
+ * refresh token (body, cookie fallback) for new tokens. Only an explicit
+ * 401/403 logs out; offline/5xx keeps the session so a flaky launch (common
+ * on iOS home-screen apps) doesn't sign the user out.
  * Reuses `refreshAccessToken` so it shares the interceptor's refresh race.
  */
 export async function restoreSession(): Promise<boolean> {
@@ -113,11 +134,12 @@ export async function restoreSession(): Promise<boolean> {
   await waitForAuthHydration()
   const { mode, accessToken } = useAuthStore.getState()
   if (mode !== 'authenticated') return false
-  if (accessToken) return true
+  if (accessToken && isJwtUnexpired(accessToken)) return true
   try {
     await refreshAccessToken()
     return true
-  } catch {
+  } catch (e) {
+    if (!isAuthRejection(e)) return true
     toast('Your session expired — please log in again', 'error')
     // Logout clears session only — local ledger stays (no-wipe-on-logout).
     useAuthStore.getState().logout()
@@ -140,9 +162,11 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
     try {
       await refreshAccessToken()
       return api.request(config)
-    } catch {
-      toast('Your session expired — please log in again', 'error')
-      useAuthStore.getState().logout()
+    } catch (refreshErr) {
+      if (isAuthRejection(refreshErr)) {
+        toast('Your session expired — please log in again', 'error')
+        useAuthStore.getState().logout()
+      }
     }
   }
   return Promise.reject(error)
