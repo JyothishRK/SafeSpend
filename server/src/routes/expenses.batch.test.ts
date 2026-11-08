@@ -125,6 +125,22 @@ describe('applyBatch', () => {
     )
   })
 
+  it('refreshes expense state after a category delete and rejects the deleted category', async () => {
+    m.prisma.category.findMany.mockResolvedValue([{ id: CAT }, { id: 'cat-2' }])
+    m.prisma.expense.findMany
+      .mockResolvedValueOnce([{ id: uid(1), userId: U, updatedAt: new Date('2025-01-01T00:00:00.000Z') }])
+      .mockResolvedValueOnce([{ id: uid(1), userId: U, updatedAt: new Date('2026-01-01T00:00:00.000Z') }])
+    const res = await applyBatch(U, [
+      { opId: 'cd', entity: 'category', op: 'delete', payload: { id: CAT }, ts: '' },
+      { ...exp(1, { categoryId: 'cat-2', updatedAt: '2025-06-01T00:00:00.000Z' }), op: 'update' as const },
+      exp(2),
+    ])
+    expect(m.prisma.expense.findMany).toHaveBeenCalledTimes(2)
+    expect(m.prisma.expense.upsert).not.toHaveBeenCalled()
+    expect(res[1].ok).toBe(true)
+    expect(res[2]).toMatchObject({ ok: false, error: 'Category not found' })
+  })
+
   it('fails only buffered ops when createMany rejects', async () => {
     m.prisma.expense.createMany.mockRejectedValue(new Error('db down'))
     const res = await applyBatch(U, [
