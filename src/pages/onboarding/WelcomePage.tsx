@@ -19,23 +19,21 @@ export default function WelcomePage() {
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col px-6 pt-16 pb-10">
       <div className="flex-1">
-        <img src="/favicon.svg" alt="" className="size-16 rounded-2xl shadow-soft" />
-        <h1 className="mt-6 text-[32px] leading-tight font-bold tracking-[-0.03em]">
+        <img src="/favicon.svg" alt="" className="size-12 rounded-xl" />
+        <h1 className="mt-10 text-[40px] leading-[1.05] font-semibold tracking-[-0.035em]">
           Know what you can spend —{' '}
-          <span className="bg-gradient-to-r from-teal-500 to-emerald-600 bg-clip-text text-transparent">
+          <span className="text-primary">
             every single day
           </span>
         </h1>
-        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
+        <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
           Set a monthly budget once. SafeSpend turns it into a fixed daily limit — stay under it
           and watch your savings grow, day after day.
         </p>
-        <ul className="mt-8 space-y-4">
+        <ul className="mt-10 border-t border-border">
           {points.map((p, i) => (
-            <li key={i} className="flex items-center gap-3.5">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <p.icon className="size-5" />
-              </span>
+            <li key={i} className="flex items-center gap-4 border-b border-border py-4">
+              <p.icon className="size-5 shrink-0 text-muted-foreground" />
               <span className="text-[14px] leading-snug">{p.text}</span>
             </li>
           ))}
@@ -45,7 +43,7 @@ export default function WelcomePage() {
       <div className="space-y-3 pt-8">
         <Button
           size="lg"
-          className="w-full"
+          className="h-12 w-full"
           onClick={() => {
             continueAsGuest()
             navigate('/setup')

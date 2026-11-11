@@ -1,7 +1,7 @@
 import { TrendingDown, TrendingUp } from 'lucide-react'
-import { Card } from '@/atoms/card'
+import { MoneyTicker } from '@/molecules/MoneyTicker'
 import { cn } from '@/shared/lib/cn'
-import { formatMoney, formatSignedMoney } from '@/shared/lib/money'
+import { formatSignedMoney } from '@/shared/lib/money'
 
 interface PaceHeroProps {
   /**
@@ -37,48 +37,49 @@ export function PaceHero({
   const spendingMore = (spendChangePct ?? 0) > 0
 
   return (
-    <Card className={cn('rounded-[2rem] p-6', className)}>
-      <p className="text-[12px] font-medium tracking-wide text-muted-foreground uppercase">
+    <section className={cn('px-1 pt-2 pb-1', className)}>
+      <p className="eyebrow">
         {hasPace ? (behind ? 'Behind pace' : 'Ahead of pace') : 'Spent this month'}
       </p>
 
-      <div className="mt-2 flex flex-wrap items-end gap-x-3 gap-y-1.5">
-        <p
-          className={cn(
-            'tnum text-[40px] leading-none font-bold tracking-[-0.03em]',
-            behind && 'text-destructive',
-          )}
-        >
-          {hasPace ? formatSignedMoney(savings, currency) : formatMoney(spentMonth, currency)}
-        </p>
+      <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-2">
+        {hasPace ? (
+          <p className={cn('num-display text-[52px]', behind && 'text-destructive')}>
+            {formatSignedMoney(savings, currency)}
+          </p>
+        ) : (
+          <p className="num-display text-[52px]">
+            <MoneyTicker amount={spentMonth} currency={currency} />
+          </p>
+        )}
         {spendChangePct !== undefined && (
           <span
             className={cn(
-              'mb-0.5 inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] font-semibold',
-              spendingMore ? 'bg-destructive/10 text-destructive' : 'bg-primary/10 text-primary',
+              'tnum mb-1.5 inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[12px] font-medium',
+              spendingMore ? 'text-destructive' : 'text-primary',
             )}
           >
             {spendingMore ? (
-              <TrendingUp className="size-3.5" />
+              <TrendingUp aria-hidden className="size-3.5" />
             ) : (
-              <TrendingDown className="size-3.5" />
+              <TrendingDown aria-hidden className="size-3.5" />
             )}
             {Math.abs(Math.round(spendChangePct))}%
           </span>
         )}
       </div>
 
-      <p className="mt-2.5 text-[13px] text-muted-foreground">
+      <p className="mt-3 text-[13px] leading-5 text-muted-foreground">
         {dateLabel}
         {spendChangePct !== undefined &&
           ` · spending ${spendingMore ? 'up' : 'down'} vs last month to the same day`}
       </p>
 
       {!hasPace && (
-        <p className="mt-1 text-[13px] text-muted-foreground">
+        <p className="mt-1 text-[13px] leading-5 text-muted-foreground">
           Set a budget for this month to track your pace.
         </p>
       )}
-    </Card>
+    </section>
   )
 }

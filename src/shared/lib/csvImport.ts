@@ -1,9 +1,10 @@
 import { isSameDay, isValid, parseISO } from 'date-fns'
 import { FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import { PAYMENT_METHODS } from '@/constants/payments'
+import { localDayKey } from '@/shared/lib/dates'
 import { toMinor } from '@/shared/lib/money'
 import type { ExpenseInput } from '@/shared/stores/useDataStore'
-import type { Category, PaymentMethod } from '@/types'
+import type { Category, Expense, PaymentMethod } from '@/types'
 
 /** RFC-4180-ish CSV → rows of cells. Blank lines are dropped. */
 export function parseCsv(text: string): string[][] {
@@ -129,4 +130,21 @@ export function parseExpenseCsv(
     return row
   })
   return { rows }
+}
+
+const dupKey = (e: Pick<Expense, 'occurredAt' | 'amount' | 'title'>) =>
+  `${localDayKey(e.occurredAt)}|${e.amount}|${e.title.trim().replace(/\s+/g, ' ').toLowerCase()}`
+
+/**
+ * Parallel to `rows`: true where a valid row matches an existing expense on
+ * local calendar day, amount and normalised title. Rows are only ever compared
+ * against `existing`, never against each other, so two identical rows in a
+ * fresh file both import, and every copy of an already-imported row is flagged.
+ */
+export function markDuplicates(
+  rows: ImportRow[],
+  existing: Pick<Expense, 'occurredAt' | 'amount' | 'title'>[],
+): boolean[] {
+  const seen = new Set(existing.map(dupKey))
+  return rows.map((r) => Boolean(r.input && seen.has(dupKey(r.input))))
 }

@@ -3,14 +3,27 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useOutlet, useSearchParams } from 'react-router-dom'
 import { BottomNav } from '@/molecules/BottomNav'
 import { OfflineBanner } from '@/molecules/OfflineBanner'
+import { PullToRefresh } from '@/molecules/PullToRefresh'
 import { SyncBadge } from '@/molecules/SyncBadge'
 import { ExpenseDetailsSheet } from '@/organisms/expenses/ExpenseDetailsSheet'
 import { ExpenseFormSheet } from '@/organisms/expenses/ExpenseFormSheet'
 import { monthKey } from '@/shared/lib/dates'
 import { isApiEnabled } from '@/shared/services/api/client'
+import { syncWithServer } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
+
+/**
+ * Pull to refresh = sync now. The short beat keeps the spinner readable when
+ * there is nothing to wait for (guest/local mode, offline, sync already running).
+ */
+async function refresh() {
+  await Promise.all([
+    isApiEnabled ? syncWithServer() : undefined,
+    new Promise((resolve) => setTimeout(resolve, 500)),
+  ])
+}
 
 /**
  * Pins the route element to the location this frame mounted with. `<Outlet />`
@@ -58,23 +71,23 @@ export default function AppShell() {
         </Link>
       )}
       {isApiEnabled && <SyncBadge />}
-      <main className="flex-1 px-4 pt-4 pb-28">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
-            transition={
-              reduceMotion
-                ? { duration: 0.12 }
-                : { type: 'spring', bounce: 0, duration: 0.32 }
-            }
-          >
-            <RouteFrame />
-          </motion.div>
-        </AnimatePresence>
-      </main>
+      <PullToRefresh onRefresh={refresh} className="flex flex-1 flex-col">
+        <main className="flex-1 px-4 pt-4 pb-28">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={location.pathname}
+              initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -6 }}
+              transition={
+                reduceMotion ? { duration: 0.12 } : { type: 'spring', bounce: 0, duration: 0.32 }
+              }
+            >
+              <RouteFrame />
+            </motion.div>
+          </AnimatePresence>
+        </main>
+      </PullToRefresh>
       <BottomNav onAdd={() => openExpenseSheet()} />
       <ExpenseFormSheet />
       <ExpenseDetailsSheet />

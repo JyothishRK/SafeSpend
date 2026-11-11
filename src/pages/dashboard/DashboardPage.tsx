@@ -1,18 +1,10 @@
 import { format } from 'date-fns'
-import {
-  CalendarClock,
-  PiggyBank,
-  Plus,
-  Search,
-  TrendingDown,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react'
-import type { LucideIcon } from 'lucide-react'
+import { PiggyBank, Plus, Search } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion, type Variants } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { EmptyState } from '@/molecules/EmptyState'
+import { MoneyTicker } from '@/molecules/MoneyTicker'
 import { Button } from '@/atoms/button'
 import { Card } from '@/atoms/card'
 import { Progress } from '@/atoms/progress'
@@ -28,33 +20,28 @@ import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
 
-function StatCard({
-  icon: Icon,
+function StatCell({
   label,
   value,
   tone,
 }: {
-  icon: LucideIcon
   label: string
   value: string
   tone?: 'positive' | 'negative'
 }) {
   return (
-    <Card className="glass-card p-4">
-      <div className="flex items-center gap-1.5 text-muted-foreground">
-        <Icon className="size-3.5" />
-        <span className="text-[11px] font-medium tracking-wide uppercase">{label}</span>
-      </div>
+    <div className="px-5 py-4">
+      <p className="eyebrow">{label}</p>
       <p
         className={cn(
-          'tnum mt-1.5 text-[19px] font-bold tracking-[-0.01em]',
+          'tnum mt-2 text-[20px] leading-none font-semibold tracking-[-0.02em]',
           tone === 'positive' && 'text-primary',
           tone === 'negative' && 'text-destructive',
         )}
       >
         {value}
       </p>
-    </Card>
+    </div>
   )
 }
 
@@ -77,6 +64,10 @@ export default function DashboardPage() {
   )
 
   const over = summary.status === 'over'
+  // The adaptive figures are estimates — shown as whole rupees.
+  const safeToday = Math.round(summary.safeToday / 100) * 100
+  const safeLeft = Math.round(summary.safeLeftToday / 100) * 100
+  const dayUsed = summary.safeToday > 0 ? summary.spentToday / summary.safeToday : 1
 
   const reduceMotion = useReducedMotion()
   const container: Variants = {
@@ -95,22 +86,24 @@ export default function DashboardPage() {
       }
 
   return (
-    <motion.div className="space-y-5" variants={container} initial="hidden" animate="show">
+    <motion.div className="space-y-8" variants={container} initial="hidden" animate="show">
       <motion.header variants={item} className="flex items-center justify-between">
         <div>
-          <p className="text-[13px] text-muted-foreground">{format(now, 'EEEE, d MMMM')}</p>
-          <h1 className="text-[22px] font-bold tracking-tight">Hi, {name.split(' ')[0]}</h1>
+          <p className="eyebrow">{format(now, 'EEEE, d MMMM')}</p>
+          <h1 className="mt-1 text-[28px] leading-tight font-semibold tracking-[-0.03em]">
+            Hi, {name.split(' ')[0]}
+          </h1>
         </div>
         <Link
           to="/search"
           aria-label="Search expenses"
-          className="flex size-10 items-center justify-center rounded-full bg-card shadow-soft"
+          className="flex size-10 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:text-foreground"
         >
-          <Search className="size-4.5 text-muted-foreground" />
+          <Search className="size-4.5" />
         </Link>
       </motion.header>
 
-      {/* Budget hero — today's spending against the static daily limit; tap to edit budget */}
+      {/* Budget hero — today's spending against the adaptive safe-to-spend allowance; tap to edit budget */}
       <motion.section
         variants={item}
         role="button"
@@ -123,85 +116,104 @@ export default function DashboardPage() {
           }
         }}
         aria-label="Today's spending — tap to edit budget"
-        className={cn(
-          'w-full cursor-pointer rounded-card p-5 text-left text-white shadow-soft transition-transform active:scale-[0.99]',
-          over
-            ? 'bg-gradient-to-br from-rose-600 to-red-700'
-            : 'bg-gradient-to-br from-teal-600 to-emerald-700',
-        )}
+        className="w-full cursor-pointer rounded-xl text-left outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background active:opacity-70"
       >
-        <p className="text-[13px] font-medium text-white/80">
-          {over ? "You've exceeded your monthly budget by" : 'Spent today'}
-        </p>
-        <p className="tnum mt-1 text-[40px] leading-none font-bold tracking-[-0.03em]">
-          {over ? formatMoney(summary.overspent, currency) : formatMoney(summary.spentToday, currency)}
+        <p className="eyebrow">{over ? "You've exceeded your monthly budget by" : 'Spent today'}</p>
+        <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+          <MoneyTicker
+            amount={over ? summary.overspent : summary.spentToday}
+            currency={currency}
+            className={cn('num-display text-[56px]', over && 'text-destructive')}
+          />
           {!over && (
-            <span className="text-[17px] font-semibold tracking-[-0.01em] text-white/70">
-              {' '}
-              / {formatMoney(summary.dailyLimit, currency)}
+            <span className="tnum text-[17px] font-medium text-muted-foreground">
+              / {formatMoney(safeToday, currency)}
             </span>
           )}
         </p>
-        <p className="mt-2 text-[13px] text-white/80">
-          {over
-            ? 'Try a few no-spend days to recover.'
-            : `${formatMoney(summary.remainingBudget, currency)} left · ${summary.remainingDays} ${summary.remainingDays === 1 ? 'day' : 'days'} to go`}
-        </p>
-        <div className="mt-4">
-          <Progress
-            value={summary.utilization}
-            aria-label="Monthly budget used"
-            className="bg-white/20"
-            barClassName={cn('bg-white', summary.status === 'warning' && 'bg-amber-300')}
-          />
-          <div className="mt-1.5 flex justify-between text-[11px] font-medium tracking-[0.01em] text-white/70">
-            <span>{Math.round(summary.utilization * 100)}% of budget used</span>
-            <span className="tnum">
-              {formatMoney(summary.spentMonth, currency)} / {formatMoney(summary.budget, currency)}
+        {!over && summary.budget > 0 && (
+          <p
+            className={cn(
+              'tnum mt-2 text-[15px] font-medium',
+              safeLeft > 0 ? 'text-primary' : 'text-warning',
+            )}
+          >
+            {safeLeft > 0
+              ? `${formatMoney(safeLeft, currency)} safe to spend today`
+              : "Today's allowance is used up"}
+          </p>
+        )}
+        {/* Over budget: the month. Otherwise: today's spend against today's allowance. */}
+        <Progress
+          value={over ? summary.utilization : dayUsed}
+          aria-label={over ? 'Monthly budget used' : "Today's allowance used"}
+          className="mt-6 h-1 bg-muted dark:bg-muted"
+          barClassName={cn(
+            !over && dayUsed > 0.8 && 'bg-warning',
+            (over || dayUsed >= 1) && 'bg-destructive',
+          )}
+        />
+        {over ? (
+          <p className="mt-3 text-[13px] text-muted-foreground">
+            Try a few no-spend days to recover.
+          </p>
+        ) : (
+          <div className="mt-3 flex items-baseline justify-between text-[13px] font-medium">
+            <span className="tnum text-primary">
+              {formatMoney(summary.remainingBudget, currency)} left
+            </span>
+            <span className="tnum text-muted-foreground">
+              {summary.remainingDays} {summary.remainingDays === 1 ? 'day' : 'days'} to go
             </span>
           </div>
+        )}
+        <div className="mt-1.5 flex justify-between text-[12px] text-muted-foreground">
+          <span>{Math.round(summary.utilization * 100)}% of budget used</span>
+          <span className="tnum">
+            {formatMoney(summary.spentMonth, currency)} / {formatMoney(summary.budget, currency)}
+          </span>
         </div>
       </motion.section>
 
-      <motion.section variants={item} aria-label="Month overview" className="grid grid-cols-2 gap-3">
-        <motion.div variants={item}>
-          <StatCard icon={Wallet} label="Monthly budget" value={formatMoney(summary.budget, currency)} />
-        </motion.div>
-        <motion.div variants={item}>
-          <StatCard
-            icon={PiggyBank}
-            label="Savings"
-            value={formatMoney(summary.savings, currency)}
-            tone={summary.savings >= 0 ? 'positive' : 'negative'}
-          />
-        </motion.div>
-        <motion.div variants={item}>
-          <StatCard
-            icon={CalendarClock}
-            label="Days remaining"
-            value={String(summary.remainingDays)}
-          />
-        </motion.div>
-        <motion.div variants={item}>
-          {over ? (
-            <StatCard
-              icon={TrendingDown}
-              label="Overspent"
-              value={formatMoney(summary.overspent, currency)}
-              tone="negative"
+      <motion.section variants={item} aria-label="Month overview">
+        <Card className="grid grid-cols-2">
+          <motion.div variants={item} className="border-r border-b border-border">
+            <StatCell label="Monthly budget" value={formatMoney(summary.budget, currency)} />
+          </motion.div>
+          <motion.div variants={item} className="border-b border-border">
+            <StatCell
+              label="Savings"
+              value={formatMoney(summary.savings, currency)}
+              tone={summary.savings >= 0 ? 'positive' : 'negative'}
             />
-          ) : (
-            <StatCard
-              icon={TrendingUp}
-              label="On pace to save"
-              value={formatMoney(summary.projectedSavings, currency)}
-            />
-          )}
-        </motion.div>
+          </motion.div>
+          <motion.div variants={item} className="border-r border-border">
+            {/* Not over: days-to-go already sits in the hero, so this cell keeps the static pace visible */}
+            {over ? (
+              <StatCell label="Days remaining" value={String(summary.remainingDays)} />
+            ) : (
+              <StatCell label="Daily pace" value={formatMoney(summary.dailyLimit, currency)} />
+            )}
+          </motion.div>
+          <motion.div variants={item}>
+            {over ? (
+              <StatCell
+                label="Overspent"
+                value={formatMoney(summary.overspent, currency)}
+                tone="negative"
+              />
+            ) : (
+              <StatCell
+                label="On pace to save"
+                value={formatMoney(Math.round(summary.projectedSavings / 100) * 100, currency)}
+              />
+            )}
+          </motion.div>
+        </Card>
       </motion.section>
 
       <motion.section variants={item} aria-label="Today's expenses">
-        <div className="mb-2.5 flex items-baseline justify-between">
+        <div className="flex items-baseline justify-between border-b border-border pb-3">
           <h2 className="text-[17px] font-semibold tracking-[-0.01em]">Today</h2>
           {todayExpenses.length > 0 && (
             <span className="tnum text-[13px] font-medium text-muted-foreground">
@@ -216,7 +228,7 @@ export default function DashboardPage() {
             description={
               over
                 ? 'A no-spend day is exactly what the budget needs.'
-                : `Your daily limit is ${formatMoney(summary.dailyLimit, currency)} — log expenses as you go.`
+                : `Your daily limit is ${formatMoney(safeToday, currency)} — log expenses as you go.`
             }
             action={
               <Button onClick={() => openExpenseSheet()}>
@@ -225,7 +237,7 @@ export default function DashboardPage() {
             }
           />
         ) : (
-          <div className="space-y-2.5">
+          <div>
             <AnimatePresence initial={false}>
               {todayExpenses.map((e, i) => (
                 <ExpenseCard key={e.id} expense={e} index={i} />

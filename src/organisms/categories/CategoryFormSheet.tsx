@@ -11,7 +11,9 @@ import { Sheet, SheetContent } from '@/atoms/sheet'
 import { CATEGORY_COLORS, COLOR_KEYS } from '@/constants/colors'
 import { getIcon, ICON_KEYS } from '@/constants/icons'
 import { cn } from '@/shared/lib/cn'
+import { currencySymbol, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 import type { Category, CategoryColor } from '@/types'
 
@@ -19,6 +21,12 @@ const schema = z.object({
   name: z.string().trim().min(1, 'Name your category').max(24, 'Keep it under 24 characters'),
   icon: z.string().min(1),
   color: z.string().min(1),
+  // Major units as typed; empty (or 0) means no limit.
+  limit: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || Number.isFinite(Number(v)), 'Enter a valid amount')
+    .refine((v) => !(Number(v) < 0), "Limit can't be negative"),
 })
 
 type FormValues = z.infer<typeof schema>
@@ -34,22 +42,29 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [iconQuery, setIconQuery] = useState('')
   const editing = Boolean(category)
+  const currency = useSettingsStore((s) => s.currency)
   const filteredIconKeys = ICON_KEYS.filter((key) =>
     key.toLowerCase().includes(iconQuery.trim().toLowerCase()),
   )
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', icon: 'sparkles', color: 'teal' },
+    defaultValues: { name: '', icon: 'sparkles', color: 'teal', limit: '' },
   })
 
   useEffect(() => {
     if (!open) return
     setIconQuery('')
+    const limit = category && useSettingsStore.getState().categoryBudgets?.[category.id]
     form.reset(
       category
-        ? { name: category.name, icon: category.icon, color: category.color }
-        : { name: '', icon: 'sparkles', color: 'teal' },
+        ? {
+            name: category.name,
+            icon: category.icon,
+            color: category.color,
+            limit: limit ? toMajorString(limit) : '',
+          }
+        : { name: '', icon: 'sparkles', color: 'teal', limit: '' },
     )
   }, [open, category, form])
 
@@ -63,8 +78,9 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
       return
     }
     const input = { name: v.name.trim(), icon: v.icon, color: v.color as CategoryColor }
+    const id = category ? category.id : store.addCategory(input).id
     if (category) store.updateCategory(category.id, input)
-    else store.addCategory(input)
+    useSettingsStore.getState().setCategoryBudget(id, v.limit === '' ? null : toMinor(v.limit))
     toast(category ? 'Category updated' : 'Category created', 'success')
     onOpenChange(false)
   }
@@ -77,7 +93,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
     <>
       <Sheet open={open} onOpenChange={onOpenChange}>
         <SheetContent title={editing ? 'Edit category' : 'New category'}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 pt-2">
+          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 pt-2">
             <div className="flex items-center gap-3">
               <span
                 className={cn(
@@ -100,12 +116,38 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
             {err.name && <p className="text-[12px] text-destructive">{err.name.message}</p>}
 
             <div>
+              <Label htmlFor="cat-limit">Monthly limit</Label>
+              <div className="relative mt-1.5">
+                <span className="tnum pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 text-[15px] text-muted-foreground">
+                  {currencySymbol(currency)}
+                </span>
+                <Input
+                  id="cat-limit"
+                  type="number"
+                  inputMode="decimal"
+                  step="0.01"
+                  placeholder="No limit"
+                  className="tnum pl-9"
+                  aria-invalid={Boolean(err.limit)}
+                  aria-describedby="cat-limit-hint"
+                  {...form.register('limit')}
+                />
+              </div>
+              <p
+                id="cat-limit-hint"
+                className={cn('mt-1.5 text-[12px]', err.limit ? 'text-destructive' : 'text-muted-foreground')}
+              >
+                {err.limit?.message ?? 'Optional. Saved on this device.'}
+              </p>
+            </div>
+
+            <div>
               <Label>Color *</Label>
               <Controller
                 control={form.control}
                 name="color"
                 render={({ field }) => (
-                  <div className="mt-2 flex flex-wrap gap-2.5">
+                  <div className="mt-2 grid grid-cols-6 justify-items-center gap-y-1">
                     {COLOR_KEYS.map((key) => (
                       <button
                         key={key}
@@ -113,13 +155,11 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                         aria-label={key}
                         aria-pressed={field.value === key}
                         onClick={() => field.onChange(key)}
-                        className={cn(
-                          'flex size-11 items-center justify-center rounded-full transition-all',
-                        )}
+                        className="flex size-11 items-center justify-center rounded-full"
                       >
                         <span
                           className={cn(
-                            'size-8 rounded-full',
+                            'size-8 rounded-full transition-shadow',
                             CATEGORY_COLORS[key].dot,
                             field.value === key &&
                               'ring-2 ring-foreground ring-offset-2 ring-offset-background',
@@ -136,7 +176,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
               <Label>Icon *</Label>
               <Input
                 placeholder="Search icons…"
-                className="mt-1.5 mb-2 h-9"
+                className="mt-1.5 mb-2"
                 value={iconQuery}
                 onChange={(e) => setIconQuery(e.target.value)}
               />
@@ -149,7 +189,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                       No icons match "{iconQuery}"
                     </p>
                   ) : (
-                    <div className="mt-2 grid max-h-48 grid-cols-6 gap-2 overflow-y-auto pr-1">
+                    <div className="mt-2 grid max-h-52 grid-cols-6 gap-2 overflow-y-auto">
                       {filteredIconKeys.map((key) => {
                         const Icon = getIcon(key)
                         return (
@@ -160,10 +200,10 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                             aria-pressed={field.value === key}
                             onClick={() => field.onChange(key)}
                             className={cn(
-                              'flex aspect-square items-center justify-center rounded-xl transition-all',
+                              'flex aspect-square min-h-11 items-center justify-center rounded-xl transition-colors',
                               field.value === key
-                                ? 'bg-primary/10 text-primary ring-2 ring-primary'
-                                : 'bg-muted text-muted-foreground hover:text-foreground',
+                                ? 'bg-muted text-foreground ring-2 ring-foreground ring-inset'
+                                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                             )}
                           >
                             <Icon className="size-5" />
@@ -203,6 +243,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
         onConfirm={() => {
           if (category) {
             useDataStore.getState().deleteCategory(category.id)
+            useSettingsStore.getState().setCategoryBudget(category.id, null)
             toast('Category deleted — expenses moved to Others', 'success')
           }
           onOpenChange(false)

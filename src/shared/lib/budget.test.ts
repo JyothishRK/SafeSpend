@@ -122,4 +122,66 @@ describe('getBudgetSummary', () => {
     expect(summary.overspent).toBe(100)
     expect(summary.status).toBe('over')
   })
+
+  describe('safeToday / safeLeftToday', () => {
+    // Jan 15 2026: 31 days, dailyLimit 100, 17 days remaining including today
+    const now = new Date(2026, 0, 15)
+
+    it("equals the even split on a normal day and subtracts today's spend", () => {
+      // exactly on pace: 14 completed days × 100
+      const expenses = [
+        makeExpense(1400, '2026-01-05T10:00:00'),
+        makeExpense(30, '2026-01-15T08:00:00'),
+      ]
+      const summary = getBudgetSummary(expenses, 3100, now)
+      expect(summary.safeToday).toBe(100)
+      expect(summary.safeLeftToday).toBe(70)
+      expect(summary.dailyLimit).toBe(100)
+    })
+
+    it('drops below dailyLimit after earlier overspending', () => {
+      const summary = getBudgetSummary([makeExpense(2250, '2026-01-03T10:00:00')], 3100, now)
+      expect(summary.safeToday).toBe(50) // floor((3100 − 2250) / 17)
+      expect(summary.safeToday).toBeLessThan(summary.dailyLimit)
+    })
+
+    it('rises above dailyLimit after earlier underspending', () => {
+      const summary = getBudgetSummary([makeExpense(40, '2026-01-03T10:00:00')], 3100, now)
+      expect(summary.safeToday).toBe(180) // floor((3100 − 40) / 17)
+      expect(summary.safeToday).toBeGreaterThan(summary.dailyLimit)
+    })
+
+    it('gives everything that is left on the last day of the month', () => {
+      const last = new Date(2026, 0, 31)
+      const expenses = [
+        makeExpense(2500, '2026-01-10T10:00:00'),
+        makeExpense(100, '2026-01-31T08:00:00'),
+      ]
+      const summary = getBudgetSummary(expenses, 3100, last)
+      expect(summary.safeToday).toBe(600)
+      expect(summary.safeLeftToday).toBe(500)
+    })
+
+    it('is 0 when earlier days already blew the budget', () => {
+      const summary = getBudgetSummary([makeExpense(3500, '2026-01-03T10:00:00')], 3100, now)
+      expect(summary.safeToday).toBe(0)
+      expect(summary.safeLeftToday).toBe(0)
+    })
+
+    it('is 0 without a budget', () => {
+      const summary = getBudgetSummary([makeExpense(30, '2026-01-15T08:00:00')], undefined, now)
+      expect(summary.safeToday).toBe(0)
+      expect(summary.safeLeftToday).toBe(0)
+    })
+
+    it('safeLeftToday floors at 0 when today exceeds the allowance, safeToday unmoved', () => {
+      const expenses = [
+        makeExpense(1400, '2026-01-05T10:00:00'),
+        makeExpense(250, '2026-01-15T08:00:00'),
+      ]
+      const summary = getBudgetSummary(expenses, 3100, now)
+      expect(summary.safeToday).toBe(100)
+      expect(summary.safeLeftToday).toBe(0)
+    })
+  })
 })

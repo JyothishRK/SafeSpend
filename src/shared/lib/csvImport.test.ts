@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_CATEGORIES } from '@/constants/categories'
 import { expensesToCsv } from '@/pages/profile/lib/csv'
 import type { Expense } from '@/types'
-import { parseCsv, parseExpenseCsv } from './csvImport'
+import { markDuplicates, parseCsv, parseExpenseCsv } from './csvImport'
 
 const now = new Date('2026-06-15T10:00:00')
 const parse = (t: string) => parseExpenseCsv(t, DEFAULT_CATEGORIES, now)
@@ -81,5 +81,47 @@ describe('parseExpenseCsv', () => {
 
   it('reports a missing column', () => {
     expect(parse('date,title\n2026-06-01,A').headerError).toBe('Missing required column(s): amount')
+  })
+})
+
+describe('markDuplicates', () => {
+  const at = (local: string) => new Date(local).toISOString()
+  const existing = [{ title: 'Morning Coffee', amount: 15000, occurredAt: at('2026-06-01T08:15:00') }]
+  const mark = (body: string, ex = existing) =>
+    markDuplicates(parse(`date,amount,title\n${body}`).rows, ex)
+
+  it('matches on local day, amount and title, ignoring time of day', () => {
+    expect(mark('2026-06-01,150,Morning Coffee')).toEqual([true])
+  })
+
+  it('ignores case and surrounding or repeated whitespace in the title', () => {
+    expect(mark('2026-06-01,150,"  morning   COFFEE "')).toEqual([true])
+  })
+
+  it('does not match a different day, amount or title', () => {
+    expect(
+      mark('2026-06-02,150,Morning Coffee\n2026-06-01,151,Morning Coffee\n2026-06-01,150,Coffee'),
+    ).toEqual([false, false, false])
+  })
+
+  it('buckets by the local calendar day, not the UTC date', () => {
+    const late = [{ title: 'Cab', amount: 5000, occurredAt: at('2026-06-01T23:50:00') }]
+    const early = [{ title: 'Cab', amount: 5000, occurredAt: at('2026-06-01T00:10:00') }]
+    expect(mark('2026-06-01,50,Cab', late)).toEqual([true])
+    expect(mark('2026-06-01,50,Cab', early)).toEqual([true])
+  })
+
+  it('never flags identical rows in a fresh file against each other', () => {
+    expect(mark('2026-06-03,150,Coffee\n2026-06-03,150,Coffee', [])).toEqual([false, false])
+  })
+
+  it('flags every identical row once the first one is already an expense', () => {
+    expect(
+      mark('2026-06-01,150,Morning Coffee\n2026-06-01,150,morning coffee\n2026-06-03,150,Tea'),
+    ).toEqual([true, true, false])
+  })
+
+  it('never flags rows with errors', () => {
+    expect(mark('2026-06-01,150,')).toEqual([false])
   })
 })

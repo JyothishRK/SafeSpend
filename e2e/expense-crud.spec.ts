@@ -32,14 +32,20 @@ test('add, view, edit and delete an expense', async ({ page }) => {
   await expect(hero).toContainText('₹750')
   await expect(today.getByText('Coffee')).toBeVisible()
 
-  // Delete (with confirm dialog)
+  // Delete (immediate, with Undo toast)
   await today.getByText('Coffee').click()
   await expect(details).toBeVisible()
-  await details.getByRole('button', { name: 'Delete' }).click()
-  const confirm = page.getByRole('dialog', { name: 'Delete this expense?' })
-  await expect(confirm).toBeVisible()
-  await confirm.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(confirm).toBeHidden()
+  await details.getByRole('button', { name: 'Delete', exact: true }).click()
+  await expect(details).toBeHidden()
+  await expect(today.getByText('Coffee')).toHaveCount(0)
+
+  // Undo brings it back, then delete for good
+  await page.getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(today.getByText('Coffee')).toBeVisible()
+  await expect(hero).toContainText('₹750')
+  await today.getByText('Coffee').click()
+  await expect(details).toBeVisible()
+  await details.getByRole('button', { name: 'Delete', exact: true }).click()
 
   await expect(today.getByText('Coffee')).toHaveCount(0)
   await expect(page.getByText('Nothing spent today')).toBeVisible()

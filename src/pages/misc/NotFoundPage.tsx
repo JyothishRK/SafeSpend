@@ -12,7 +12,7 @@ export default function NotFoundPage() {
         description="The page you're looking for doesn't exist — but your daily safe spend is right where you left it."
         action={
           <Link to="/">
-            <Button>Back to Today</Button>
+            <Button size="lg">Back to Today</Button>
           </Link>
         }
         className="w-full"

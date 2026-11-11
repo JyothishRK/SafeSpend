@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { Toaster } from '@/molecules/Toaster'
+import { useToastStore } from '@/shared/stores/useToastStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
 import type { Category, Expense, RecurringRule } from '@/types'
 import { ExpenseDetailsSheet } from './ExpenseDetailsSheet'
@@ -51,6 +53,7 @@ describe('ExpenseDetailsSheet', () => {
   afterEach(() => {
     useDataStore.setState({ expenses: [], categories: [category], recurringRules: [] })
     useUiStore.setState({ detailsId: null })
+    useToastStore.setState({ toasts: [] })
   })
 
   it('renders nothing open when there is no detailsId', () => {
@@ -94,19 +97,43 @@ describe('ExpenseDetailsSheet', () => {
     expect(screen.getByText('Manage recurring')).toBeInTheDocument()
   })
 
-  it('requires confirmation before deleting the expense', async () => {
+  it('deletes immediately, closes the sheet and offers Undo', async () => {
     const user = userEvent.setup()
     const expense = makeExpense()
     useDataStore.setState({ expenses: [expense], categories: [category], recurringRules: [] })
     useUiStore.setState({ detailsId: expense.id })
     render(<ExpenseDetailsSheet />)
 
-    await user.click(screen.getByRole('button', { name: /delete/i }))
-    // Confirm dialog appears, expense is not deleted yet.
-    expect(await screen.findByText('Delete this expense?')).toBeInTheDocument()
-    expect(useDataStore.getState().expenses).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(useDataStore.getState().expenses).toHaveLength(0)
+    expect(useUiStore.getState().detailsId).toBeNull()
+    expect(screen.queryByText('Delete this expense?')).not.toBeInTheDocument()
+    const [shown] = useToastStore.getState().toasts
+    expect(shown.message).toBe('Expense deleted')
+    expect(shown.action?.label).toBe('Undo')
+  })
+
+  it('Undo restores the deleted expense with the same fields', async () => {
+    const user = userEvent.setup()
+    const rule = makeRule()
+    const expense = makeExpense({ note: 'team', recurringRuleId: rule.id, isRecurring: true })
+    useDataStore.setState({ expenses: [expense], categories: [category], recurringRules: [rule] })
+    useUiStore.setState({ detailsId: expense.id })
+    render(
+      <>
+        <ExpenseDetailsSheet />
+        <Toaster />
+      </>,
+    )
 
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     expect(useDataStore.getState().expenses).toHaveLength(0)
+    await user.click(await screen.findByRole('button', { name: 'Undo' }))
+
+    const restored = useDataStore.getState().expenses
+    expect(restored).toHaveLength(1)
+    const { id: _id, createdAt: _c, updatedAt: _u, ...original } = expense
+    expect(restored[0]).toMatchObject(original)
+    expect(useToastStore.getState().toasts).toHaveLength(0)
   })
 })

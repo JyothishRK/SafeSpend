@@ -1,8 +1,7 @@
 import { format, parseISO } from 'date-fns'
-import { CalendarClock, MapPin, Pencil, Store, Trash2 } from 'lucide-react'
+import { CalendarClock, ChevronRight, MapPin, Pencil, Store, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { CategoryIcon } from '@/molecules/CategoryIcon'
-import { ConfirmDialog } from '@/molecules/ConfirmDialog'
 import { Badge } from '@/atoms/badge'
 import { Button } from '@/atoms/button'
 import { Sheet, SheetContent } from '@/atoms/sheet'
@@ -10,9 +9,11 @@ import { paymentLabel } from '@/constants/payments'
 import { formatMoney } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
-import { toast } from '@/shared/stores/useToastStore'
+import { deleteExpenseWithUndo } from '@/shared/stores/useToastStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
 import { ManageRecurringSheet } from './ManageRecurringSheet'
+
+const ROW = 'flex min-h-12 items-center justify-between gap-4 border-b border-border'
 
 export function ExpenseDetailsSheet() {
   const detailsId = useUiStore((s) => s.detailsId)
@@ -24,7 +25,6 @@ export function ExpenseDetailsSheet() {
     expense?.recurringRuleId ? s.recurringRules.find((r) => r.id === expense.recurringRuleId) : undefined,
   )
   const currency = useSettingsStore((s) => s.currency)
-  const [confirmOpen, setConfirmOpen] = useState(false)
   const [manageRecurringOpen, setManageRecurringOpen] = useState(false)
 
   return (
@@ -32,72 +32,70 @@ export function ExpenseDetailsSheet() {
       <Sheet open={Boolean(detailsId)} onOpenChange={(o) => !o && closeDetails()}>
         <SheetContent title="Expense">
           {expense && (
-            <div className="space-y-5 pt-1">
-              <div className="flex items-center gap-4">
+            <div className="pt-2">
+              <div className="flex flex-col items-center pb-6 text-center">
                 <CategoryIcon category={category} size="lg" />
-                <div className="min-w-0">
-                  <p className="tnum text-3xl font-bold tracking-tight">
-                    {formatMoney(expense.amount, currency)}
-                  </p>
-                  <p className="truncate text-[14px] text-muted-foreground">{expense.title}</p>
+                <p className="num-display mt-4 text-[48px]">{formatMoney(expense.amount, currency)}</p>
+                <p className="mt-2 max-w-full truncate text-[15px] font-medium">{expense.title}</p>
+                <div className="mt-3 flex flex-wrap justify-center gap-1.5">
+                  <Badge variant="muted">{category?.name ?? 'Others'}</Badge>
+                  <Badge variant="muted">{paymentLabel(expense.paymentMethod)}</Badge>
+                  {expense.isRecurring && <Badge variant="muted">Recurring</Badge>}
                 </div>
               </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant="muted">{category?.name ?? 'Others'}</Badge>
-                <Badge variant="muted">{paymentLabel(expense.paymentMethod)}</Badge>
-                {expense.isRecurring && <Badge>Recurring</Badge>}
-              </div>
-
-              {rule && (
-                <button
-                  type="button"
-                  onClick={() => setManageRecurringOpen(true)}
-                  className="flex w-full items-center justify-between rounded-card bg-muted/50 p-3 text-left text-[13px]"
-                >
-                  <span className="flex items-center gap-2 font-medium">
-                    <CalendarClock className="size-4 text-muted-foreground" />
-                    Manage recurring
-                  </span>
-                  <span className="text-muted-foreground">{rule.frequency}</span>
-                </button>
-              )}
-
-              <div className="space-y-2.5 rounded-card bg-muted/50 p-4 text-[13px]">
-                <div className="flex justify-between">
+              <div className="border-t border-border text-[14px]">
+                <div className={ROW}>
                   <span className="text-muted-foreground">When</span>
-                  <span className="font-medium">
+                  <span className="tnum text-right font-medium">
                     {format(parseISO(expense.occurredAt), 'EEE, d MMM yyyy · h:mm a')}
                   </span>
                 </div>
                 {expense.merchant && (
-                  <div className="flex justify-between">
-                    <span className="flex items-center gap-1 text-muted-foreground">
+                  <div className={ROW}>
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
                       <Store className="size-3.5" /> Merchant
                     </span>
-                    <span className="font-medium">{expense.merchant}</span>
+                    <span className="min-w-0 truncate font-medium">{expense.merchant}</span>
                   </div>
                 )}
                 {expense.location && (
-                  <div className="flex justify-between">
-                    <span className="flex items-center gap-1 text-muted-foreground">
+                  <div className={ROW}>
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
                       <MapPin className="size-3.5" /> Location
                     </span>
-                    <span className="font-medium">{expense.location}</span>
+                    <span className="min-w-0 truncate font-medium">{expense.location}</span>
                   </div>
                 )}
                 {expense.note && (
-                  <div>
+                  <div className="border-b border-border py-3">
                     <span className="text-muted-foreground">Note</span>
-                    <p className="mt-0.5 font-medium">{expense.note}</p>
+                    <p className="mt-1 font-medium">{expense.note}</p>
                   </div>
+                )}
+                {rule && (
+                  <button
+                    type="button"
+                    onClick={() => setManageRecurringOpen(true)}
+                    className={`${ROW} w-full text-left transition-transform active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100`}
+                  >
+                    <span className="flex items-center gap-1.5 font-medium">
+                      <CalendarClock className="size-3.5 text-muted-foreground" />
+                      Manage recurring
+                    </span>
+                    <span className="flex items-center gap-1 text-muted-foreground">
+                      {rule.frequency}
+                      <ChevronRight className="size-4" />
+                    </span>
+                  </button>
                 )}
               </div>
 
-              <div className="flex gap-2.5">
+              <div className="space-y-1 pt-5">
                 <Button
                   variant="secondary"
-                  className="flex-1"
+                  size="lg"
+                  className="w-full"
                   onClick={() => {
                     closeDetails()
                     openExpenseSheet({ expense })
@@ -106,9 +104,12 @@ export function ExpenseDetailsSheet() {
                   <Pencil /> Edit
                 </Button>
                 <Button
-                  variant="destructive"
-                  className="flex-1"
-                  onClick={() => setConfirmOpen(true)}
+                  variant="ghost"
+                  className="w-full text-destructive hover:bg-destructive/10"
+                  onClick={() => {
+                    closeDetails()
+                    deleteExpenseWithUndo(expense)
+                  }}
                 >
                   <Trash2 /> Delete
                 </Button>
@@ -117,24 +118,6 @@ export function ExpenseDetailsSheet() {
           )}
         </SheetContent>
       </Sheet>
-
-      <ConfirmDialog
-        open={confirmOpen}
-        onOpenChange={setConfirmOpen}
-        title="Delete this expense?"
-        description={
-          expense
-            ? `"${expense.title}" (${formatMoney(expense.amount, currency)}) will be removed. This can't be undone.`
-            : ''
-        }
-        onConfirm={() => {
-          if (expense) {
-            useDataStore.getState().deleteExpense(expense.id)
-            toast('Expense deleted', 'success')
-          }
-          closeDetails()
-        }}
-      />
 
       <ManageRecurringSheet
         ruleId={manageRecurringOpen ? (rule?.id ?? null) : null}

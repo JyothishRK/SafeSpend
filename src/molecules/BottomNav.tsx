@@ -32,7 +32,7 @@ export function BottomNav({ onAdd }: BottomNavProps) {
             <div key={i} className="relative flex flex-1 items-center justify-center">
               <div
                 aria-hidden
-                className="pointer-events-none absolute size-16 rounded-full bg-primary/40 blur-xl"
+                className="pointer-events-none absolute size-14 rounded-full bg-primary/25 blur-xl"
               />
               <motion.button
                 onClick={onAdd}
@@ -62,7 +62,7 @@ export function BottomNav({ onAdd }: BottomNavProps) {
                     {isActive && (
                       <motion.div
                         layoutId={reduceMotion ? undefined : 'bottom-nav-indicator'}
-                        className="absolute inset-0 rounded-full bg-primary"
+                        className="absolute inset-0 rounded-full bg-foreground/10"
                         initial={{ opacity: 0, scale: 0.7 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.7 }}
@@ -74,7 +74,7 @@ export function BottomNav({ onAdd }: BottomNavProps) {
                     className={cn(
                       'relative size-5.5 transition-colors',
                       isActive
-                        ? 'text-primary-foreground'
+                        ? 'text-foreground'
                         : 'text-muted-foreground hover:text-foreground',
                     )}
                     strokeWidth={isActive ? 2.4 : 1.8}

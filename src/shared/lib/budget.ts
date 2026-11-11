@@ -16,6 +16,15 @@ export interface BudgetSummary {
    */
   dailyLimit: number
   /**
+   * Adaptive allowance for today: floor((budget − spent on days before
+   * today) ÷ remaining days including today). Unlike `dailyLimit` it shrinks
+   * after overspending and grows after underspending. Does not move with
+   * today's own spend. Never below 0; 0 when there is no budget.
+   */
+  safeToday: number
+  /** What is still safe to spend today: max(0, safeToday − spentToday). */
+  safeLeftToday: number
+  /**
    * Net savings accrued from completed days: Σ (dailyLimit − spentThatDay)
    * for every day before today. Surplus days add, overspent days deduct —
    * can go negative. Today joins the sum only once it's over.
@@ -55,6 +64,7 @@ export function getBudgetSummary(
   const completedDays = now.getDate() - 1
   const spentCompletedDays = spentMonth - spentToday
   const savings = dailyLimit * completedDays - spentCompletedDays
+  const safeToday = b > 0 ? Math.max(0, Math.floor((b - spentCompletedDays) / remainingDays)) : 0
 
   const utilization = b > 0 ? spentMonth / b : 0
   const elapsedDays = now.getDate()
@@ -73,6 +83,8 @@ export function getBudgetSummary(
     remainingBudget,
     remainingDays,
     dailyLimit,
+    safeToday,
+    safeLeftToday: Math.max(0, safeToday - spentToday),
     savings,
     utilization,
     projectedSpend,

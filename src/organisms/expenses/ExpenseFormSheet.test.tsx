@@ -148,6 +148,144 @@ describe('ExpenseFormSheet', () => {
     expect(screen.getByRole('button', { name: fallback!.name })).toBeInTheDocument()
   })
 
+  describe('recurring interval', () => {
+    async function openRecurring(user: ReturnType<typeof userEvent.setup>) {
+      await fillMinimalValidExpense(user)
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      await user.click(screen.getByRole('switch', { name: 'Recurring' }))
+    }
+
+    it('defaults to 1 and passes the typed interval to the rule', async () => {
+      const user = userEvent.setup()
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await openRecurring(user)
+      const every = screen.getByLabelText('Every')
+      expect(every).toHaveValue(1)
+      await user.selectOptions(screen.getByLabelText('Repeat'), 'Every week')
+      await user.clear(every)
+      await user.type(every, '2')
+      await user.click(screen.getByRole('button', { name: 'Add expense' }))
+      const rule = useDataStore.getState().recurringRules[0]
+      expect(rule?.frequency).toBe('weekly')
+      expect(rule?.interval).toBe(2)
+    })
+
+    it('rejects an out-of-range interval with an inline error', async () => {
+      const user = userEvent.setup()
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await openRecurring(user)
+      await user.clear(screen.getByLabelText('Every'))
+      await user.type(screen.getByLabelText('Every'), '0')
+      await user.click(screen.getByRole('button', { name: 'Add expense' }))
+      expect(await screen.findByText('Enter a whole number from 1 to 12')).toBeInTheDocument()
+      expect(useDataStore.getState().expenses).toHaveLength(0)
+      expect(useDataStore.getState().recurringRules).toHaveLength(0)
+    })
+  })
+
+  describe('smart autofill', () => {
+    const past = {
+      id: 'p1',
+      title: 'Metro recharge',
+      amount: 20000,
+      categoryId: DEFAULT_CATEGORIES[1]!.id,
+      occurredAt: new Date(Date.now() - 86_400_000).toISOString(),
+      paymentMethod: 'card' as const,
+      merchant: 'DMRC',
+      isRecurring: false,
+      createdAt: '',
+      updatedAt: '',
+    }
+
+    it('shows a chip for a past expense without stealing focus from Amount', () => {
+      useDataStore.setState({ expenses: [past] })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      expect(screen.getByRole('button', { name: 'Use Metro recharge' })).toHaveAttribute('type', 'button')
+      expect(screen.getByLabelText('Amount')).toHaveFocus()
+    })
+
+    it('filters chips as the title is typed', async () => {
+      const user = userEvent.setup()
+      useDataStore.setState({ expenses: [past, { ...past, id: 'p2', title: 'Chai' }] })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await user.type(screen.getByLabelText('Title'), 'met')
+      expect(screen.getByRole('button', { name: 'Use Metro recharge' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Use Chai' })).not.toBeInTheDocument()
+    })
+
+    it('tapping a chip fills title, category, payment, merchant and the empty amount, and dirties the form', async () => {
+      mockReducedMotion(true)
+      const user = userEvent.setup()
+      useDataStore.setState({ expenses: [past] })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await user.click(screen.getByRole('button', { name: 'Use Metro recharge' }))
+
+      expect(screen.getByLabelText('Title')).toHaveValue('Metro recharge')
+      expect(screen.getByLabelText('Amount')).toHaveValue(200)
+      expect(screen.getByRole('button', { name: DEFAULT_CATEGORIES[1]!.name })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      )
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      expect(screen.getByLabelText('Merchant')).toHaveValue('DMRC')
+      expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
+
+      await user.click(screen.getByRole('button', { name: 'Close' }))
+      expect(await screen.findByText('Discard this expense?')).toBeInTheDocument()
+    })
+
+    it('does not overwrite a typed amount', async () => {
+      const user = userEvent.setup()
+      useDataStore.setState({ expenses: [past] })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await user.type(screen.getByLabelText('Amount'), '75')
+      await user.click(screen.getByRole('button', { name: 'Use Metro recharge' }))
+      expect(screen.getByLabelText('Amount')).toHaveValue(75)
+      expect(screen.getByLabelText('Title')).toHaveValue('Metro recharge')
+    })
+
+    it('leaves the amount alone while split bill is on', async () => {
+      const user = userEvent.setup()
+      useDataStore.setState({ expenses: [past] })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      await user.click(screen.getByRole('switch', { name: 'Split' }))
+      await user.click(screen.getByRole('button', { name: 'Use Metro recharge' }))
+      expect(screen.getByLabelText('Amount')).toHaveValue(null)
+    })
+
+    it('shows no chips when editing', () => {
+      useDataStore.setState({ expenses: [past] })
+      useUiStore.setState({ expenseSheet: { open: true, expense: past } })
+      renderSheet()
+      expect(screen.queryByRole('button', { name: /^Use / })).not.toBeInTheDocument()
+    })
+
+    it('defaults the payment method to the most recent expense, else UPI', async () => {
+      const user = userEvent.setup()
+      useDataStore.setState({
+        expenses: [past, { ...past, id: 'older', paymentMethod: 'cash', occurredAt: '2020-01-01T00:00:00.000Z' }],
+      })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      const view = renderSheet()
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
+      view.unmount()
+
+      useDataStore.setState({ expenses: [] })
+      renderSheet()
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      expect(screen.getByRole('button', { name: 'UPI' })).toHaveAttribute('aria-pressed', 'true')
+    })
+  })
+
   describe('split bill', () => {
     async function openSplit(user: ReturnType<typeof userEvent.setup>, total: string, people: string) {
       await user.click(screen.getByRole('button', { name: DEFAULT_CATEGORIES[0]!.name }))

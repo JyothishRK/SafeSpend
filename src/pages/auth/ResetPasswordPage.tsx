@@ -49,9 +49,9 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-[26px] font-bold tracking-tight">Set a new password</h1>
+      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Set a new password</h1>
       {!token && (
-        <p className="mt-2 rounded-xl bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
+        <p className="mt-4 rounded-xl bg-destructive/10 px-4 py-3 text-[13px] text-destructive">
           This link is missing its reset token. Request a new one from{' '}
           <Link to="/forgot-password" className="font-semibold underline">
             Forgot password
@@ -59,15 +59,15 @@ export default function ResetPasswordPage() {
           .
         </p>
       )}
-      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-8 space-y-4">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-10 space-y-5">
         <div>
-          <Label htmlFor="password">New password</Label>
+          <Label htmlFor="password" className="text-[11px] tracking-[0.08em] uppercase">New password</Label>
           <Input
             id="password"
             type="password"
             autoComplete="new-password"
             placeholder="At least 8 characters"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('password')}
           />
           {err.password && (
@@ -75,18 +75,18 @@ export default function ResetPasswordPage() {
           )}
         </div>
         <div>
-          <Label htmlFor="confirm">Confirm password</Label>
+          <Label htmlFor="confirm" className="text-[11px] tracking-[0.08em] uppercase">Confirm password</Label>
           <Input
             id="confirm"
             type="password"
             autoComplete="new-password"
             placeholder="Repeat password"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('confirm')}
           />
           {err.confirm && <p className="mt-1 text-[12px] text-destructive">{err.confirm.message}</p>}
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={loading || !token}>
+        <Button type="submit" size="lg" className="mt-1 h-12 w-full" disabled={loading || !token}>
           {loading ? 'Updating…' : 'Update password'}
         </Button>
       </form>

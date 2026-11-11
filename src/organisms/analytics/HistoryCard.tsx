@@ -1,6 +1,5 @@
 import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Card } from '@/atoms/card'
 import { cn } from '@/shared/lib/cn'
 
 interface HistoryCardProps {
@@ -19,31 +18,33 @@ export function HistoryCard({ count, spark, className }: HistoryCardProps) {
     <Link
       to="/calendar"
       className={cn(
-        'block rounded-3xl outline-none transition-transform active:scale-[0.99] focus-visible:ring-2 focus-visible:ring-ring',
+        'flex items-center gap-4 rounded-lg border-b border-border px-1 py-3 outline-none transition-opacity active:opacity-70 focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
     >
-      <Card className="flex h-full flex-col p-4">
-        <div className="flex items-center justify-between text-muted-foreground">
-          <span className="text-[11px] font-medium tracking-wide uppercase">History</span>
-          <ChevronRight className="size-4" />
-        </div>
-        <p className="tnum mt-1.5 text-[19px] font-bold tracking-[-0.01em]">{count}</p>
-        <p className="text-[12px] text-muted-foreground">
-          {count === 1 ? 'expense' : 'expenses'}
+      <div className="shrink-0">
+        <span className="eyebrow block">History</span>
+        <p className="mt-1 flex items-baseline gap-1.5">
+          <span className="tnum text-[17px] leading-6 font-semibold tracking-[-0.01em]">{count}</span>
+          <span className="text-[13px] text-muted-foreground">
+            {count === 1 ? 'expense' : 'expenses'}
+          </span>
         </p>
-        {peak > 0 && (
-          <div aria-hidden className="mt-auto flex h-8 items-end gap-[2px] pt-3">
-            {spark.map((v, i) => (
-              <span
-                key={i}
-                className="flex-1 rounded-full bg-primary/30"
-                style={{ height: `${Math.max(6, (v / peak) * 100)}%` }}
-              />
-            ))}
-          </div>
-        )}
-      </Card>
+      </div>
+      {peak > 0 ? (
+        <div aria-hidden className="flex h-8 min-w-0 flex-1 items-end gap-[2px]">
+          {spark.map((v, i) => (
+            <span
+              key={i}
+              className="flex-1 rounded-full bg-chart-ghost"
+              style={{ height: `${Math.max(6, (v / peak) * 100)}%` }}
+            />
+          ))}
+        </div>
+      ) : (
+        <span className="flex-1" />
+      )}
+      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </Link>
   )
 }

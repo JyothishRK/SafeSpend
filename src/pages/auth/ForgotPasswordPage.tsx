@@ -51,19 +51,19 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-[26px] font-bold tracking-tight">Forgot password</h1>
-      <p className="mt-1 text-[14px] text-muted-foreground">
+      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Forgot password</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
         We'll email you a link to reset it.
       </p>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-8 space-y-4">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-10 space-y-5">
         <div>
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email" className="text-[11px] tracking-[0.08em] uppercase">Email</Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('email')}
           />
           {form.formState.errors.email && (
@@ -72,11 +72,11 @@ export default function ForgotPasswordPage() {
             </p>
           )}
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={loading}>
+        <Button type="submit" size="lg" className="mt-1 h-12 w-full" disabled={loading}>
           {loading ? 'Sending…' : 'Send reset link'}
         </Button>
       </form>
-      <p className="mt-6 text-center text-[13px] text-muted-foreground">
+      <p className="mt-8 text-center text-[13px] text-muted-foreground">
         <Link to="/login" className="font-semibold text-primary">
           Back to login
         </Link>

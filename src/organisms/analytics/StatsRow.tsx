@@ -1,5 +1,4 @@
 import type { LucideIcon } from 'lucide-react'
-import { Card } from '@/atoms/card'
 import { cn } from '@/shared/lib/cn'
 
 export interface StatItem {
@@ -21,25 +20,24 @@ export function StatsRow({ items, className }: StatsRowProps) {
     <div
       role="region"
       aria-label="Month stats"
-      className={cn('grid grid-cols-3 gap-2', className)}
+      className={cn('grid grid-cols-3 divide-x divide-border border-y border-border', className)}
     >
       {items.map(({ label, value, icon: Icon, tone }) => (
-        <Card key={label} className="min-w-0 p-3">
+        <div key={label} className="min-w-0 px-3 py-3 first:pl-1 last:pr-1">
           <div className="flex items-center gap-1 text-muted-foreground">
-            {Icon && <Icon className="size-3 shrink-0" />}
-            <span className="truncate text-[10px] font-medium tracking-wide uppercase">{label}</span>
+            {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
+            <span className="eyebrow truncate">{label}</span>
           </div>
           <p
             className={cn(
-              'tnum mt-1.5 truncate text-[15px] font-bold tracking-[-0.01em]',
-              tone === 'positive' && 'text-primary',
+              'tnum mt-1.5 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em]',
               tone === 'negative' && 'text-destructive',
             )}
             title={value}
           >
             {value}
           </p>
-        </Card>
+        </div>
       ))}
     </div>
   )

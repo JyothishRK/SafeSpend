@@ -6,12 +6,11 @@ import {
   getDay,
   isAfter,
   isSameDay,
-  isSameMonth,
   isToday,
   startOfMonth,
 } from 'date-fns'
-import { CalendarDays, ChevronLeft, ChevronRight, Flame, Plus } from 'lucide-react'
-import { AnimatePresence } from 'motion/react'
+import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { EmptyState } from '@/molecules/EmptyState'
 import { PageHeader } from '@/molecules/PageHeader'
@@ -21,6 +20,7 @@ import { ExpenseCard } from '@/organisms/expenses/ExpenseCard'
 import { cn } from '@/shared/lib/cn'
 import { dayLabel, localDayKey } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
+import { SPRING_SNAPPY } from '@/shared/lib/motion'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
@@ -34,6 +34,7 @@ export default function CalendarPage() {
   const currency = useSettingsStore((s) => s.currency)
   const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
   const now = new Date()
+  const reduceMotion = useReducedMotion()
 
   const days = useMemo(
     () => eachDayOfInterval({ start: startOfMonth(month), end: endOfMonth(month) }),
@@ -65,32 +66,32 @@ export default function CalendarPage() {
   const canGoNext = isAfter(startOfMonth(now), month)
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <PageHeader title="Calendar" subtitle="Your spending, day by day" />
 
       <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-2 flex items-center justify-between">
           <button
             aria-label="Previous month"
             onClick={() => setMonth((m) => addMonths(m, -1))}
-            className="flex size-11 items-center justify-center rounded-full hover:bg-muted"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
             <ChevronLeft className="size-4.5" />
           </button>
-          <span className="text-[15px] font-semibold">{format(month, 'MMMM yyyy')}</span>
+          <span className="text-[15px] font-semibold tracking-[-0.01em]">{format(month, 'MMMM yyyy')}</span>
           <button
             aria-label="Next month"
             onClick={() => canGoNext && setMonth((m) => addMonths(m, 1))}
             disabled={!canGoNext}
-            className="flex size-11 items-center justify-center rounded-full hover:bg-muted disabled:opacity-30"
+            className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-30"
           >
             <ChevronRight className="size-4.5" />
           </button>
         </div>
 
-        <div className="grid grid-cols-7 gap-1 text-center">
+        <div className="grid grid-cols-7 text-center">
           {WEEKDAYS.map((d, i) => (
-            <span key={i} className="pb-1 text-[11px] font-medium text-muted-foreground">
+            <span key={i} className="eyebrow pb-2">
               {d}
             </span>
           ))}
@@ -101,7 +102,7 @@ export default function CalendarPage() {
             const total = dayTotals.get(keyOf(d)) ?? 0
             const isHighest = total > 0 && total === monthMax
             const isFuture = isAfter(d, now)
-            const heat = monthMax > 0 ? total / monthMax : 0
+            const isSelected = isSameDay(d, selected)
             return (
               <button
                 key={keyOf(d)}
@@ -109,53 +110,64 @@ export default function CalendarPage() {
                 disabled={isFuture}
                 aria-label={`${format(d, 'd MMMM')}${total ? `, spent ${formatMoney(total, currency)}` : ', no expenses'}`}
                 className={cn(
-                  'relative flex aspect-square flex-col items-center justify-center rounded-xl text-[13px] transition-all',
+                  'group flex aspect-square min-h-11 flex-col items-center justify-center gap-0.5',
                   isFuture && 'opacity-30',
-                  isSameDay(d, selected) && 'ring-2 ring-primary',
-                  isToday(d) && 'font-bold text-primary',
-                  !isFuture &&
-                    total === 0 &&
-                    isSameMonth(d, now) &&
-                    'text-muted-foreground',
-                  heat > 0 &&
-                    (heat > 0.66
-                      ? 'bg-primary/30'
-                      : heat > 0.33
-                        ? 'bg-primary/18'
-                        : 'bg-primary/8'),
                 )}
               >
-                {d.getDate()}
-                {isHighest && <Flame className="absolute top-0.5 right-0.5 size-3 text-warning" />}
-                {total > 0 && <span className="absolute bottom-1 size-1 rounded-full bg-primary" />}
+                <span
+                  className={cn(
+                    'tnum relative flex size-9 items-center justify-center rounded-full text-[14px] transition-colors',
+                    isSelected
+                      ? 'font-semibold text-primary-foreground'
+                      : total > 0
+                        ? 'text-foreground group-hover:bg-muted'
+                        : 'text-muted-foreground group-hover:bg-muted',
+                    isToday(d) && !isSelected && 'font-semibold text-foreground ring-1 ring-muted-foreground',
+                  )}
+                >
+                  {isSelected && (
+                    <motion.span
+                      layoutId="calendar-selected-day"
+                      transition={reduceMotion ? { duration: 0 } : SPRING_SNAPPY}
+                      className="absolute inset-0 rounded-full bg-primary"
+                    />
+                  )}
+                  <span className="relative">{d.getDate()}</span>
+                </span>
+                <span
+                  className={cn(
+                    'size-1 rounded-full',
+                    total === 0 ? 'invisible' : isHighest ? 'bg-warning' : 'bg-muted-foreground',
+                  )}
+                />
               </button>
             )
           })}
         </div>
 
-        <div className="mt-3 flex justify-between border-t pt-3 text-[12px] text-muted-foreground">
-          <span>
-            Total <strong className="tnum text-foreground">{formatMoney(monthTotal, currency)}</strong>
-          </span>
-          <span>
-            Daily avg{' '}
-            <strong className="tnum text-foreground">
-              {formatMoney(pastDays.length ? Math.round(monthTotal / pastDays.length) : 0, currency)}
-            </strong>
-          </span>
-          <span>
-            No-spend <strong className="text-foreground">{noSpendDays}d</strong>
-          </span>
-        </div>
+        <dl className="mt-3 grid grid-cols-3 border-t border-border pt-3">
+          <div>
+            <dt className="eyebrow">Total</dt>
+            <dd className="tnum mt-1 text-[14px] font-semibold">{formatMoney(monthTotal, currency)}</dd>
+          </div>
+          <div className="text-center">
+            <dt className="eyebrow">Daily avg</dt>
+            <dd className="tnum mt-1 text-[14px] font-semibold">
+              {formatMoney(pastDays.length ? Math.round(monthTotal / pastDays.length / 100) * 100 : 0, currency)}
+            </dd>
+          </div>
+          <div className="text-right">
+            <dt className="eyebrow">No-spend</dt>
+            <dd className="tnum mt-1 text-[14px] font-semibold">{noSpendDays}d</dd>
+          </div>
+        </dl>
       </Card>
 
       <section aria-label="Selected day">
-        <div className="mb-2.5 flex items-baseline justify-between">
-          <h2 className="text-[17px] font-semibold tracking-[-0.01em]">{dayLabel(selected)}</h2>
+        <div className="mb-2">
+          <h2 className="eyebrow">{dayLabel(selected)}</h2>
           {selectedExpenses.length > 0 && (
-            <span className="tnum text-[13px] font-medium text-muted-foreground">
-              {formatMoney(selectedTotal, currency)}
-            </span>
+            <p className="num-display mt-2 text-[36px]">{formatMoney(selectedTotal, currency)}</p>
           )}
         </div>
         {selectedExpenses.length === 0 ? (
@@ -170,7 +182,7 @@ export default function CalendarPage() {
             }
           />
         ) : (
-          <div className="space-y-2.5">
+          <div>
             <AnimatePresence initial={false}>
               {selectedExpenses.map((e) => (
                 <ExpenseCard key={e.id} expense={e} />

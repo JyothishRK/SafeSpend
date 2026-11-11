@@ -3,7 +3,6 @@ import { AnimatePresence } from 'motion/react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '@/molecules/EmptyState'
-import { Badge } from '@/atoms/badge'
 import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { Select } from '@/atoms/select'
@@ -69,7 +68,7 @@ export default function SearchPage() {
   const total = results.reduce((s, e) => s + e.amount, 0)
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-center gap-2">
         <Link
           to="/"
@@ -79,13 +78,13 @@ export default function SearchPage() {
           <ChevronLeft className="size-5" />
         </Link>
         <div className="relative flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-4 size-4.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             autoFocus
             placeholder="Search title, note, merchant…"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="pl-10"
+            className="h-12 border-transparent bg-muted pl-11 text-[16px]"
             aria-label="Search expenses"
           />
         </div>
@@ -94,13 +93,13 @@ export default function SearchPage() {
           aria-label="Filters"
           aria-expanded={showFilters}
           className={cn(
-            'relative flex size-11 shrink-0 items-center justify-center rounded-xl border border-input bg-card',
-            (showFilters || activeFilters > 0) && 'border-primary text-primary',
+            'relative flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground transition-colors',
+            (showFilters || activeFilters > 0) && 'bg-foreground text-background',
           )}
         >
           <ListFilter className="size-4.5" />
           {activeFilters > 0 && (
-            <span className="absolute -top-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+            <span className="absolute -top-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-primary tnum text-[10px] font-bold text-primary-foreground">
               {activeFilters}
             </span>
           )}
@@ -108,8 +107,8 @@ export default function SearchPage() {
       </div>
 
       {showFilters && (
-        <div className="animate-fade-in space-y-3 rounded-card border bg-card p-4 shadow-soft">
-          <div className="grid grid-cols-2 gap-3">
+        <div className="animate-fade-in space-y-4 border-b border-border pb-5">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             <div>
               <Label>Category</Label>
               <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="mt-1.5">
@@ -177,7 +176,7 @@ export default function SearchPage() {
                 setMinAmount('')
                 setMaxAmount('')
               }}
-              className="text-[13px] font-medium text-primary"
+              className="-my-2 flex min-h-11 items-center text-[13px] font-medium text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
             >
               Clear filters
             </button>
@@ -186,13 +185,11 @@ export default function SearchPage() {
       )}
 
       {results.length > 0 && (
-        <div className="flex items-center justify-between">
-          <span className="text-[13px] text-muted-foreground">
+        <div>
+          <span className="eyebrow block">
             {results.length} {results.length === 1 ? 'expense' : 'expenses'}
           </span>
-          <Badge variant="muted" className="tnum">
-            {formatMoney(total, currency)}
-          </Badge>
+          <span className="num-display mt-2 block text-[32px]">{formatMoney(total, currency)}</span>
         </div>
       )}
 
@@ -207,7 +204,7 @@ export default function SearchPage() {
           }
         />
       ) : (
-        <div className="space-y-2.5">
+        <div>
           <AnimatePresence initial={false}>
             {results.map((e) => (
               <ExpenseCard key={e.id} expense={e} meta={friendlyDay(e.occurredAt)} />

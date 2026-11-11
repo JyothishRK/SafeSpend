@@ -10,11 +10,13 @@ import {
   subMonths,
 } from 'date-fns'
 import { ChartPie, PiggyBank, Receipt, TrendingUp, Wallet } from 'lucide-react'
+import { useReducedMotion } from 'motion/react'
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Bar,
   BarChart,
+  CartesianGrid,
   Line,
   LineChart,
   ResponsiveContainer,
@@ -27,12 +29,19 @@ import { PageHeader } from '@/molecules/PageHeader'
 import { Card } from '@/atoms/card'
 import { Segmented } from '@/atoms/segmented'
 import { CategoriesCard } from '@/organisms/analytics/CategoriesCard'
-import { axisMoney, TOOLTIP_STYLE } from '@/organisms/analytics/chartTheme'
+import {
+  AXIS_TICK,
+  axisMoney,
+  chartMotion,
+  GRID_PROPS,
+  TOOLTIP_STYLE,
+} from '@/organisms/analytics/chartTheme'
 import { HistoryCard } from '@/organisms/analytics/HistoryCard'
 import { PaceHero } from '@/organisms/analytics/PaceHero'
 import { StatsRow, type StatItem } from '@/organisms/analytics/StatsRow'
 import { WeekCompareChart } from '@/organisms/analytics/WeekCompareChart'
 import { getBudgetSummary } from '@/shared/lib/budget'
+import { getCategoryBudgets } from '@/shared/lib/categoryBudgets'
 import { localDayKey, localMonthKey, monthKey } from '@/shared/lib/dates'
 import { formatMoney, formatSignedMoney } from '@/shared/lib/money'
 import { spendChangeVsPreviousMonth } from '@/pages/analytics/lib/monthCompare'
@@ -45,8 +54,8 @@ type Range = 'this' | 'last'
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <Card className="p-4">
-      <h2 className="mb-3 text-[14px] font-semibold">{title}</h2>
+    <Card className="p-5">
+      <h2 className="mb-4 text-[15px] font-semibold tracking-[-0.01em]">{title}</h2>
       {children}
     </Card>
   )
@@ -58,7 +67,9 @@ export default function AnalyticsPage() {
   const budgets = useDataStore((s) => s.budgets)
   const categories = useDataStore((s) => s.categories)
   const currency = useSettingsStore((s) => s.currency)
+  const categoryBudgets = useSettingsStore((s) => s.categoryBudgets)
   const navigate = useNavigate()
+  const motionProps = chartMotion(useReducedMotion())
 
   const now = useNow()
   const goToCategory = (categoryId?: string) => {
@@ -154,6 +165,14 @@ export default function AnalyticsPage() {
     return { txCount: monthExpenses.length, daily, weeks, trend, catData }
   }, [expenses, categories, refMonth, refDate, now])
 
+  // Limits only apply to the live month — the only view that lists categories.
+  const topCategories = useMemo(() => {
+    const progress = getCategoryBudgets(expenses, categoryBudgets, now)
+    return data.catData
+      .slice(0, 3)
+      .map((c) => ({ ...c, budget: c.category && progress[c.category.id] }))
+  }, [data.catData, expenses, categoryBudgets, now])
+
   const stats: StatItem[] = [
     {
       label: 'Net',
@@ -164,7 +183,7 @@ export default function AnalyticsPage() {
     range === 'this'
       ? {
           label: 'Forecast',
-          value: formatMoney(summary.projectedSpend, currency),
+          value: formatMoney(Math.round(summary.projectedSpend / 100) * 100, currency),
           icon: TrendingUp,
         }
       : {
@@ -192,28 +211,35 @@ export default function AnalyticsPage() {
     <ChartCard title="Weekly spending">
       <ResponsiveContainer width="100%" height={140}>
         <BarChart data={data.weeks} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
+          <CartesianGrid {...GRID_PROPS} />
           <XAxis
             dataKey="label"
             tickLine={false}
             axisLine={false}
-            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+            tick={AXIS_TICK}
           />
           <YAxis
             tickLine={false}
             axisLine={false}
             width={36}
             tickFormatter={axisMoney}
-            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+            tick={AXIS_TICK}
           />
           <Tooltip
-            cursor={{ fill: 'var(--muted)' }}
+            cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
             contentStyle={TOOLTIP_STYLE}
             formatter={(v) => [
               formatMoney(Math.round((v as number) * 100), currency),
               'Spent',
             ]}
           />
-          <Bar dataKey="amount" fill="var(--primary)" radius={[6, 6, 0, 0]} maxBarSize={36} />
+          <Bar
+            dataKey="amount"
+            fill="var(--primary)"
+            radius={[6, 6, 0, 0]}
+            maxBarSize={28}
+            {...motionProps}
+          />
         </BarChart>
       </ResponsiveContainer>
     </ChartCard>
@@ -223,20 +249,22 @@ export default function AnalyticsPage() {
     <ChartCard title="6-month trend">
       <ResponsiveContainer width="100%" height={140}>
         <LineChart data={data.trend} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+          <CartesianGrid {...GRID_PROPS} />
           <XAxis
             dataKey="month"
             tickLine={false}
             axisLine={false}
-            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+            tick={AXIS_TICK}
           />
           <YAxis
             tickLine={false}
             axisLine={false}
             width={36}
             tickFormatter={axisMoney}
-            tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+            tick={AXIS_TICK}
           />
           <Tooltip
+            cursor={{ stroke: 'var(--border)' }}
             contentStyle={TOOLTIP_STYLE}
             formatter={(v) => [
               formatMoney(Math.round((v as number) * 100), currency),
@@ -247,8 +275,10 @@ export default function AnalyticsPage() {
             type="monotone"
             dataKey="amount"
             stroke="var(--primary)"
-            strokeWidth={2.5}
-            dot={{ r: 3, fill: 'var(--primary)' }}
+            strokeWidth={2}
+            dot={{ r: 2.5, fill: 'var(--primary)', strokeWidth: 0 }}
+            activeDot={{ r: 4, fill: 'var(--primary)', stroke: 'var(--card)', strokeWidth: 2 }}
+            {...motionProps}
           />
         </LineChart>
       </ResponsiveContainer>
@@ -256,7 +286,7 @@ export default function AnalyticsPage() {
   )
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6">
       <PageHeader title="Analytics" subtitle="Are you ahead or behind?" />
 
       <Segmented
@@ -278,16 +308,14 @@ export default function AnalyticsPage() {
             dateLabel={format(now, 'EEEE, d MMMM')}
             spendChangePct={spendChangePct}
           />
-          <WeekCompareChart data={week} currency={currency} dailyLimit={summary.dailyLimit} />
           <StatsRow items={stats} />
-          <div className="grid grid-cols-2 gap-3">
-            <HistoryCard count={data.txCount} spark={data.daily.map((d) => d.amount)} />
-            <CategoriesCard
-              items={data.catData.slice(0, 3)}
-              currency={currency}
-              onSelect={goToCategory}
-            />
-          </div>
+          <WeekCompareChart data={week} currency={currency} dailyLimit={summary.dailyLimit} />
+          <CategoriesCard
+            items={topCategories}
+            currency={currency}
+            onSelect={goToCategory}
+          />
+          <HistoryCard count={data.txCount} spark={data.daily.map((d) => d.amount)} />
           {weeklySpending}
         </>
       ) : (

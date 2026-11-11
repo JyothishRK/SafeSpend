@@ -6,9 +6,13 @@ interface SettingsState {
   theme: Theme
   currency: string
   notifications: NotificationPrefs
+  /** categoryId → monthly limit in minor units. Device-only: this store is never synced. */
+  categoryBudgets: Record<string, number>
   setTheme: (theme: Theme) => void
   setCurrency: (currency: string) => void
   setNotifications: (patch: Partial<NotificationPrefs>) => void
+  /** `null`, 0 or anything non-positive removes the limit. */
+  setCategoryBudget: (categoryId: string, amount: number | null) => void
 }
 
 export const useSettingsStore = create<SettingsState>()(
@@ -24,10 +28,16 @@ export const useSettingsStore = create<SettingsState>()(
         threshold90: true,
         threshold100: true,
       },
+      categoryBudgets: {},
       setTheme: (theme) => set({ theme }),
       setCurrency: (currency) => set({ currency }),
       setNotifications: (patch) =>
         set((s) => ({ notifications: { ...s.notifications, ...patch } })),
+      setCategoryBudget: (categoryId, amount) =>
+        set((s) => {
+          const { [categoryId]: _removed, ...rest } = s.categoryBudgets ?? {}
+          return { categoryBudgets: amount && amount > 0 ? { ...rest, [categoryId]: amount } : rest }
+        }),
     }),
     { name: 'safespend-settings' },
   ),

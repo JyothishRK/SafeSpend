@@ -1,6 +1,5 @@
 import { getDaysInMonth } from 'date-fns'
 import { useEffect, useState } from 'react'
-import { Badge } from '@/atoms/badge'
 import { Button } from '@/atoms/button'
 import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
@@ -8,6 +7,7 @@ import { Sheet, SheetContent } from '@/atoms/sheet'
 import { localMonthKey, monthKey, monthLabel } from '@/shared/lib/dates'
 import { currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { cn } from '@/shared/lib/cn'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 
@@ -60,11 +60,13 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent title="Monthly budget">
-        <form onSubmit={save} className="space-y-5 pt-2">
+        <form onSubmit={save} className="space-y-6 pt-2">
           <div>
-            <Label htmlFor="budget">{monthLabel(currentMonth)}</Label>
-            <div className="relative mt-1.5">
-              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-2xl font-semibold text-muted-foreground">
+            <Label htmlFor="budget" className="text-[11px] tracking-[0.08em] uppercase">
+              {monthLabel(currentMonth)}
+            </Label>
+            <div className="relative mt-2">
+              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-2xl font-medium text-muted-foreground">
                 {currencySymbol(currency)}
               </span>
               <Input
@@ -74,10 +76,10 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
                 min="1"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                className="tnum h-16 pl-10 text-3xl font-bold"
+                className="num-display h-16 pl-10 text-[32px]"
               />
             </div>
-            <p className="mt-2 h-4 text-[12px] font-medium text-primary">
+            <p className="tnum mt-2 h-4 text-[12px] font-medium text-muted-foreground">
               {perDay > 0 && `≈ ${formatMoney(perDay, currency)} per day`}
             </p>
             {touched && minor <= 0 && (
@@ -85,30 +87,35 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
             )}
           </div>
 
-          <Button type="submit" size="lg" className="w-full" disabled={minor <= 0}>
+          <Button type="submit" size="lg" className="h-12 w-full" disabled={minor <= 0}>
             Save budget
           </Button>
 
           {history.length > 0 && (
             <div>
-              <h3 className="mb-2 text-[13px] font-semibold text-muted-foreground">History</h3>
-              <div className="space-y-2">
+              <h3 className="eyebrow border-b border-border pb-2">History</h3>
+              <div>
                 {history.map((h) => (
                   <div
                     key={h.month}
-                    className="flex items-center justify-between rounded-xl bg-muted/50 px-4 py-3"
+                    className="flex items-center justify-between border-b border-border py-3 last:border-b-0"
                   >
                     <div>
-                      <p className="text-[13px] font-medium">{monthLabel(h.month)}</p>
-                      <p className="tnum text-[12px] text-muted-foreground">
+                      <p className="text-[14px] font-medium">{monthLabel(h.month)}</p>
+                      <p className="tnum mt-0.5 text-[12px] text-muted-foreground">
                         {formatMoney(h.spent, currency)} of {formatMoney(h.amount, currency)}
                       </p>
                     </div>
-                    <Badge variant={h.delta >= 0 ? 'default' : 'destructive'} className="tnum">
+                    <span
+                      className={cn(
+                        'tnum text-[13px] font-medium',
+                        h.delta >= 0 ? 'text-primary' : 'text-destructive',
+                      )}
+                    >
                       {h.delta >= 0
                         ? `Saved ${formatMoney(h.delta, currency)}`
                         : `Over by ${formatMoney(-h.delta, currency)}`}
-                    </Badge>
+                    </span>
                   </div>
                 ))}
               </div>

@@ -15,12 +15,12 @@ import {
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
+import { motion, useReducedMotion, type Variants } from 'motion/react'
 import { useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/molecules/ConfirmDialog'
 import { Badge } from '@/atoms/badge'
 import { Button } from '@/atoms/button'
-import { Card } from '@/atoms/card'
 import { Input } from '@/atoms/input'
 import { Select } from '@/atoms/select'
 import { Switch } from '@/atoms/switch'
@@ -54,6 +54,25 @@ const OP_LABELS: Record<OutboxOp['op'], string> = {
   delete: 'Deleted',
 }
 
+const ROW = 'flex min-h-14 w-full items-center gap-3 border-b border-border py-2.5 last:border-b-0'
+
+const STAGGER: Variants = {
+  hidden: {},
+  show: { transition: { staggerChildren: 0.05 } },
+}
+const RISE: Variants = {
+  hidden: { opacity: 0, y: 10 },
+  show: {
+    opacity: 1,
+    y: 0,
+    transition: { type: 'spring', bounce: 0, duration: 0.4 },
+  },
+}
+const FADE: Variants = {
+  hidden: { opacity: 0 },
+  show: { opacity: 1, transition: { duration: 0.2 } },
+}
+
 function Row({
   icon: Icon,
   label,
@@ -71,37 +90,30 @@ function Row({
 }) {
   const content = (
     <>
-      <span
-        className={`flex size-11 shrink-0 items-center justify-center rounded-lg ${danger ? 'bg-destructive/10 text-destructive' : 'bg-muted text-muted-foreground'}`}
-      >
-        <Icon className="size-4.5" />
-      </span>
+      <Icon className={`size-5 shrink-0 ${danger ? 'text-destructive' : 'text-muted-foreground'}`} />
       <span className="min-w-0 flex-1 text-left">
-        <span className={`block text-[14px] font-medium ${danger ? 'text-destructive' : ''}`}>
-          {label}
-        </span>
-        {detail && <span className="block truncate text-[12px] text-muted-foreground">{detail}</span>}
+        <span className={`block text-[15px] font-medium ${danger ? 'text-destructive' : ''}`}>{label}</span>
+        {detail && <span className="tnum block truncate text-[12px] text-muted-foreground">{detail}</span>}
       </span>
-      {right ?? <ChevronRight className="size-4 text-muted-foreground" />}
+      {right ?? (!danger && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />)}
     </>
   )
   return onClick ? (
-    <button onClick={onClick} className="flex w-full items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/40">
+    <button onClick={onClick} className={`${ROW} transition-opacity active:opacity-60`}>
       {content}
     </button>
   ) : (
-    <div className="flex w-full items-center gap-3 px-4 py-3">{content}</div>
+    <div className={ROW}>{content}</div>
   )
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, children }: { title?: string; children: ReactNode }) {
+  const reduceMotion = useReducedMotion()
   return (
-    <section aria-label={title}>
-      <h2 className="mb-1.5 px-1 text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">
-        {title}
-      </h2>
-      <Card className="divide-y divide-border/60 overflow-hidden p-0">{children}</Card>
-    </section>
+    <motion.section aria-label={title} variants={reduceMotion ? FADE : RISE}>
+      {title && <h2 className="eyebrow mb-1">{title}</h2>}
+      <div className="border-t border-border">{children}</div>
+    </motion.section>
   )
 }
 
@@ -110,11 +122,27 @@ const NOTIFICATION_ROWS: {
   label: string
   detail: string
 }[] = [
-  { key: 'morningDigest', label: 'Morning safe-spend message', detail: "Today's allowance, every morning" },
-  { key: 'dailyReminder', label: 'Daily logging reminder', detail: 'If nothing is logged by evening' },
+  {
+    key: 'morningDigest',
+    label: 'Morning safe-spend message',
+    detail: "Today's allowance, every morning",
+  },
+  {
+    key: 'dailyReminder',
+    label: 'Daily logging reminder',
+    detail: 'If nothing is logged by evening',
+  },
   { key: 'threshold80', label: '80% budget alert', detail: 'Early heads-up' },
-  { key: 'threshold90', label: '90% budget alert', detail: 'Time to slow down' },
-  { key: 'threshold100', label: '100% budget alert', detail: 'Budget fully used' },
+  {
+    key: 'threshold90',
+    label: '90% budget alert',
+    detail: 'Time to slow down',
+  },
+  {
+    key: 'threshold100',
+    label: '100% budget alert',
+    detail: 'Budget fully used',
+  },
 ]
 
 export default function ProfilePage() {
@@ -136,10 +164,14 @@ export default function ProfilePage() {
   const [editingName, setEditingName] = useState(false)
   const [nameDraft, setNameDraft] = useState(name)
   const [nameError, setNameError] = useState('')
-  const [importState, setImportState] = useState<{ fileName: string; rows: ImportRow[] } | null>(null)
+  const [importState, setImportState] = useState<{
+    fileName: string
+    rows: ImportRow[]
+  } | null>(null)
   const [importOpen, setImportOpen] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
+  const reduceMotion = useReducedMotion()
 
   const onFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -243,9 +275,9 @@ export default function ProfilePage() {
   }
 
   return (
-    <div className="space-y-5">
-      <Card className="flex items-center gap-4 p-5">
-        <span className="flex size-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-teal-500 to-emerald-600 text-xl font-bold text-white">
+    <motion.div className="space-y-8" variants={STAGGER} initial="hidden" animate="show">
+      <motion.header variants={reduceMotion ? FADE : RISE} className="flex items-center gap-4 pt-2">
+        <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-muted text-[18px] font-semibold tracking-[-0.01em] text-foreground">
           {initials || '?'}
         </span>
         <div className="min-w-0 flex-1">
@@ -262,17 +294,15 @@ export default function ProfilePage() {
                   onKeyDown={(e) => e.key === 'Enter' && saveName()}
                   aria-label="Your name"
                   aria-invalid={Boolean(nameError)}
-                  className="h-9"
+                  className="h-11"
                 />
-                <Button size="sm" onClick={saveName}>
-                  Save
-                </Button>
+                <Button onClick={saveName}>Save</Button>
               </div>
               {nameError && <p className="mt-1 text-[12px] text-destructive">{nameError}</p>}
             </div>
           ) : (
             <button
-              className="flex items-center gap-1.5 text-[18px] font-bold tracking-[-0.01em]"
+              className="flex min-h-11 max-w-full items-center gap-2 text-left text-[24px] leading-tight font-semibold tracking-[-0.02em]"
               onClick={() => {
                 if (auth.mode !== 'guest') return
                 setNameDraft(name)
@@ -280,8 +310,8 @@ export default function ProfilePage() {
                 setEditingName(true)
               }}
             >
-              {name}
-              {auth.mode === 'guest' && <Pencil className="size-3.5 text-muted-foreground" />}
+              <span className="truncate">{name}</span>
+              {auth.mode === 'guest' && <Pencil className="size-3.5 shrink-0 text-muted-foreground" />}
             </button>
           )}
           <p className="truncate text-[13px] text-muted-foreground">
@@ -289,7 +319,7 @@ export default function ProfilePage() {
           </p>
         </div>
         {auth.mode === 'guest' && <Badge variant="muted">Guest</Badge>}
-      </Card>
+      </motion.header>
 
       <Group title="Budget">
         <Row
@@ -310,7 +340,7 @@ export default function ProfilePage() {
               value={currency}
               onChange={(e) => setCurrency(e.target.value)}
               aria-label="Currency"
-              className="h-9 w-40"
+              className="h-11 w-40 bg-transparent"
             >
               {CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -328,7 +358,7 @@ export default function ProfilePage() {
               value={theme}
               onChange={(e) => setTheme(e.target.value as Theme)}
               aria-label="Theme"
-              className="h-9 w-40"
+              className="h-11 w-40 bg-transparent"
             >
               <option value="system">System</option>
               <option value="light">Light</option>
@@ -375,7 +405,6 @@ export default function ProfilePage() {
             label="Send test notification"
             detail="Confirms your device is receiving push"
             onClick={() => void sendTestNotification()}
-            right={<ChevronRight className="size-4 text-muted-foreground" />}
           />
         )}
       </Group>
@@ -393,14 +422,6 @@ export default function ProfilePage() {
           detail="date, amount, title (+ category, note, paymentMethod)"
           onClick={() => fileRef.current?.click()}
         />
-        <input
-          ref={fileRef}
-          type="file"
-          accept=".csv,text/csv"
-          className="hidden"
-          aria-label="CSV file"
-          onChange={(e) => void onFileChosen(e)}
-        />
         {isApiEnabled && auth.mode === 'authenticated' && (
           <>
             <Row
@@ -417,24 +438,15 @@ export default function ProfilePage() {
             />
           </>
         )}
-        <Row
-          icon={Trash2}
-          label="Reset all data"
-          detail="Deletes every expense, category and budget on this device"
-          danger
-          onClick={() => setResetOpen(true)}
-        />
       </Group>
 
       {parkedOps.length > 0 && (
         <Group title="Sync issues">
           {parkedOps.map((o) => (
-            <div key={o.opId} className="flex w-full items-center gap-3 px-4 py-3">
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning">
-                <AlertCircle className="size-4.5" />
-              </span>
+            <div key={o.opId} className={ROW}>
+              <AlertCircle className="size-5 shrink-0 text-warning" />
               <span className="min-w-0 flex-1 text-left">
-                <span className="block text-[14px] font-medium">
+                <span className="block text-[15px] font-medium">
                   {OP_LABELS[o.op]} {ENTITY_LABELS[o.entity]}
                 </span>
                 <span className="block truncate text-[12px] text-muted-foreground">
@@ -442,12 +454,12 @@ export default function ProfilePage() {
                 </span>
               </span>
               <span className="flex shrink-0 gap-2">
-                <Button size="sm" variant="secondary" onClick={() => retryParkedOp(o.opId)}>
+                <Button variant="secondary" className="px-3.5 text-[13px]" onClick={() => retryParkedOp(o.opId)}>
                   Retry
                 </Button>
                 <Button
-                  size="sm"
                   variant="ghost"
+                  className="px-3.5 text-[13px]"
                   onClick={() => useDataStore.getState().dismissParked(o.opId)}
                 >
                   Dismiss
@@ -470,22 +482,42 @@ export default function ProfilePage() {
             <Row icon={LogOut} label="Log in" detail="Already have an account?" onClick={() => navigate('/login')} />
           </>
         ) : (
-          <>
-            <Row
-              icon={KeyRound}
-              label="Change password"
-              detail="Sends a reset link to your email"
-              onClick={() => navigate('/forgot-password', { state: { email: auth.user?.email } })}
-            />
-            <Row icon={LogOut} label="Log out" danger onClick={() => void logOut()} />
-          </>
+          <Row
+            icon={KeyRound}
+            label="Change password"
+            detail="Sends a reset link to your email"
+            onClick={() =>
+              navigate('/forgot-password', {
+                state: { email: auth.user?.email },
+              })
+            }
+          />
         )}
       </Group>
 
-      <p className="pb-2 text-center text-[11px] tracking-[0.01em] text-muted-foreground">
+      <Group>
+        {auth.mode !== 'guest' && <Row icon={LogOut} label="Log out" danger onClick={() => void logOut()} />}
+        <Row
+          icon={Trash2}
+          label="Reset all data"
+          detail="Deletes every expense, category and budget on this device"
+          danger
+          onClick={() => setResetOpen(true)}
+        />
+      </Group>
+
+      <p className="tnum pb-2 text-center text-[11px] tracking-[0.01em] text-muted-foreground">
         SafeSpend · offline-first PWA · v0.1.0
       </p>
 
+      <input
+        ref={fileRef}
+        type="file"
+        accept=".csv,text/csv"
+        className="hidden"
+        aria-label="CSV file"
+        onChange={(e) => void onFileChosen(e)}
+      />
       <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} />
       <ImportExpensesSheet
         open={importOpen}
@@ -504,15 +536,14 @@ export default function ProfilePage() {
         title="Reset all data?"
         description={
           <>
-            Every expense, custom category and budget on this device will be permanently deleted.
-            This can't be undone. Type <span className="font-semibold text-foreground">DELETE</span> to
-            confirm.
+            Every expense, custom category and budget on this device will be permanently deleted. This can't be undone.
+            Type <span className="font-semibold text-foreground">DELETE</span> to confirm.
             <Input
               autoFocus
               value={resetConfirmText}
               onChange={(e) => setResetConfirmText(e.target.value)}
               aria-label="Type DELETE to confirm"
-              className="mt-3 h-9"
+              className="mt-3 h-11"
             />
           </>
         }
@@ -525,6 +556,6 @@ export default function ProfilePage() {
           navigate('/setup', { replace: true })
         }}
       />
-    </div>
+    </motion.div>
   )
 }

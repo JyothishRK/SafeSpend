@@ -55,6 +55,44 @@ describe('ManageRecurringSheet', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('shows the interval with a plain-language summary and saves an edited one', async () => {
+    const user = userEvent.setup()
+    const rule = makeRule({ frequency: 'weekly', interval: 2 })
+    useDataStore.setState({ recurringRules: [rule] })
+    render(<ManageRecurringSheet ruleId={rule.id} onClose={vi.fn()} />)
+
+    expect(screen.getByLabelText('Every')).toHaveValue(2)
+    expect(screen.getByText('Repeats every 2 weeks')).toBeInTheDocument()
+
+    await user.clear(screen.getByLabelText('Every'))
+    await user.type(screen.getByLabelText('Every'), '3')
+    expect(screen.getByText('Repeats every 3 weeks')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    const saved = useDataStore.getState().recurringRules[0]
+    expect(saved?.interval).toBe(3)
+    expect(saved?.frequency).toBe('weekly')
+  })
+
+  it('summarises an interval of 1 without a number', () => {
+    const rule = makeRule()
+    useDataStore.setState({ recurringRules: [rule] })
+    render(<ManageRecurringSheet ruleId={rule.id} onClose={vi.fn()} />)
+    expect(screen.getByText('Repeats every month')).toBeInTheDocument()
+  })
+
+  it('rejects an out-of-range interval with an inline error and disables Save', async () => {
+    const user = userEvent.setup()
+    const rule = makeRule()
+    useDataStore.setState({ recurringRules: [rule] })
+    render(<ManageRecurringSheet ruleId={rule.id} onClose={vi.fn()} />)
+
+    await user.clear(screen.getByLabelText('Every'))
+    await user.type(screen.getByLabelText('Every'), '0')
+    expect(screen.getByText('Enter a whole number from 1 to 12')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled()
+  })
+
   it('Save changes is disabled when the amount is 0', async () => {
     const user = userEvent.setup()
     const rule = makeRule()

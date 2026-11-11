@@ -1,8 +1,9 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ImportRow } from '@/shared/lib/csvImport'
-import type { ExpenseInput } from '@/shared/stores/useDataStore'
+import { useDataStore, type ExpenseInput } from '@/shared/stores/useDataStore'
+import type { Expense } from '@/types'
 import { ImportExpensesSheet } from './ImportExpensesSheet'
 
 const input = (title: string, amount: number): ExpenseInput => ({
@@ -44,5 +45,49 @@ describe('ImportExpensesSheet', () => {
   it('disables import with no valid rows', () => {
     setup([rows[1]!])
     expect(screen.getByRole('button', { name: 'Import 0 expenses' })).toBeDisabled()
+  })
+
+  describe('duplicates', () => {
+    const existing = (title: string, amount: number): Expense => ({
+      ...input(title, amount),
+      id: title,
+      createdAt: '',
+      updatedAt: '',
+    })
+    afterEach(() => useDataStore.setState({ expenses: [] }))
+
+    it('skips duplicates by default and marks them', async () => {
+      useDataStore.setState({ expenses: [existing(' lunch ', 10000)] })
+      const onImport = setup(rows)
+      expect(screen.getByText('1 already in your expenses')).toBeInTheDocument()
+      expect(screen.getByText(/· Duplicate$/)).toBeInTheDocument()
+      expect(screen.getByText('Total ₹200')).toBeInTheDocument()
+      expect(screen.getByRole('switch', { name: 'Import duplicates too' })).not.toBeChecked()
+      await userEvent.click(screen.getByRole('button', { name: 'Import 1 expense' }))
+      expect(onImport).toHaveBeenCalledWith([rows[2]!.input])
+    })
+
+    it('includes duplicates when the switch is on', async () => {
+      useDataStore.setState({ expenses: [existing('Lunch', 10000)] })
+      const onImport = setup(rows)
+      await userEvent.click(screen.getByRole('switch', { name: 'Import duplicates too' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Import 2 expenses' }))
+      expect(onImport).toHaveBeenCalledWith([rows[0]!.input, rows[2]!.input])
+    })
+
+    it('disables import and says so when everything is already there', async () => {
+      useDataStore.setState({ expenses: [existing('Lunch', 10000), existing('Taxi', 20000)] })
+      setup(rows)
+      expect(screen.getByText('Everything in this file is already in your expenses.')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Import 0 expenses' })).toBeDisabled()
+      await userEvent.click(screen.getByRole('switch', { name: 'Import duplicates too' }))
+      expect(screen.getByRole('button', { name: 'Import 2 expenses' })).toBeEnabled()
+    })
+
+    it('offers no switch when nothing is a duplicate', () => {
+      setup(rows)
+      expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+      expect(screen.queryByText(/already in your expenses/)).not.toBeInTheDocument()
+    })
   })
 })

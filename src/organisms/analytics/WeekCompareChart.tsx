@@ -1,6 +1,8 @@
+import { useReducedMotion } from 'motion/react'
 import {
   Bar,
   BarChart,
+  CartesianGrid,
   Cell,
   ReferenceLine,
   ResponsiveContainer,
@@ -9,7 +11,13 @@ import {
   YAxis,
 } from 'recharts'
 import { Card } from '@/atoms/card'
-import { axisMoney, TOOLTIP_STYLE } from '@/organisms/analytics/chartTheme'
+import {
+  AXIS_TICK,
+  axisMoney,
+  chartMotion,
+  GRID_PROPS,
+  TOOLTIP_STYLE,
+} from '@/organisms/analytics/chartTheme'
 import { formatMoney } from '@/shared/lib/money'
 
 /**
@@ -50,36 +58,38 @@ export function WeekCompareChart({
   dailyLimit,
   className,
 }: WeekCompareChartProps) {
+  const motionProps = chartMotion(useReducedMotion())
   const dssMajor = dailyLimit && dailyLimit > 0 ? dailyLimit / 100 : undefined
 
   return (
     <Card className={className}>
-      <div className="flex items-baseline justify-between p-4 pb-1">
-        <h2 className="text-[14px] font-semibold">This week vs last week</h2>
+      <div className="flex items-baseline justify-between px-5 pt-5 pb-2">
+        <h2 className="text-[15px] font-semibold tracking-[-0.01em]">This week vs last week</h2>
         <div className="flex gap-3">
           <LegendDot className="bg-primary" label="This" />
           <LegendDot className="bg-chart-ghost" label="Last" />
         </div>
       </div>
 
-      <div className="px-2 pb-3">
+      <div className="px-3 pb-4">
         <ResponsiveContainer width="100%" height={176}>
           <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2}>
+            <CartesianGrid {...GRID_PROPS} />
             <XAxis
               dataKey="label"
               tickLine={false}
               axisLine={false}
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              tick={AXIS_TICK}
             />
             <YAxis
               tickLine={false}
               axisLine={false}
               width={36}
               tickFormatter={axisMoney}
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              tick={AXIS_TICK}
             />
             <Tooltip
-              cursor={{ fill: 'var(--muted)' }}
+              cursor={{ fill: 'var(--muted)', opacity: 0.6 }}
               contentStyle={TOOLTIP_STYLE}
               formatter={(v, name) => [formatMoney(Math.round((v as number) * 100), currency), name]}
             />
@@ -87,7 +97,8 @@ export function WeekCompareChart({
               <ReferenceLine
                 y={dssMajor}
                 stroke="var(--muted-foreground)"
-                strokeDasharray="4 4"
+                strokeDasharray="3 4"
+                strokeOpacity={0.7}
                 strokeWidth={1}
               />
             )}
@@ -95,10 +106,17 @@ export function WeekCompareChart({
               dataKey="previous"
               name="Last week"
               fill="var(--chart-ghost)"
-              radius={[5, 5, 0, 0]}
-              maxBarSize={14}
+              radius={[4, 4, 0, 0]}
+              maxBarSize={12}
+              {...motionProps}
             />
-            <Bar dataKey="current" name="This week" radius={[5, 5, 0, 0]} maxBarSize={14}>
+            <Bar
+              dataKey="current"
+              name="This week"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={12}
+              {...motionProps}
+            >
               {data.map((d) => (
                 <Cell
                   key={d.key}
@@ -111,7 +129,7 @@ export function WeekCompareChart({
       </div>
 
       {dssMajor !== undefined && (
-        <p className="px-4 pb-4 text-[11px] tracking-[0.01em] text-muted-foreground">
+        <p className="tnum px-5 pb-5 text-[11px] leading-4 text-muted-foreground">
           Dashed line: even-pace daily budget (
           {formatMoney(Math.round(dssMajor * 100), currency)}/day)
         </p>

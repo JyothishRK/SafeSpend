@@ -1,7 +1,8 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
 import { ChevronDown, Settings2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
 import { z } from 'zod'
@@ -17,12 +18,19 @@ import { PAYMENT_METHODS } from '@/constants/payments'
 import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
+import { SPRING_SNAPPY } from '@/shared/lib/motion'
 import { currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
+import { suggestExpenses, type ExpenseSuggestion } from '@/shared/lib/suggest'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
-import type { PaymentMethod, RecurringFrequency } from '@/types'
+import type { Expense, PaymentMethod, RecurringFrequency } from '@/types'
+
+// Capped at 12, not 30: the server's rule schema rejects anything higher.
+const MAX_INTERVAL = 12
+const INTERVAL_ERROR = `Enter a whole number from 1 to ${MAX_INTERVAL}`
+const validInterval = (v: string) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_INTERVAL
 
 const schema = z
   .object({
@@ -40,6 +48,7 @@ const schema = z
     location: z.string(),
     isRecurring: z.boolean(),
     recurringFrequency: z.enum(['daily', 'weekly', 'monthly']),
+    recurringInterval: z.string(),
     isSplit: z.boolean(),
     splitTotal: z.string(),
     splitPeople: z.string(),
@@ -53,6 +62,9 @@ const schema = z
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At least 2 people', path: ['splitPeople'] })
       }
     }
+    if (v.isRecurring && !validInterval(v.recurringInterval)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: INTERVAL_ERROR, path: ['recurringInterval'] })
+    }
     if (new Date(`${v.date}T${v.time}`) > new Date()) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['date'] })
       ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['time'] })
@@ -60,6 +72,22 @@ const schema = z
   })
 
 type FormValues = z.infer<typeof schema>
+
+// Hairline form rows: label left, borderless value right.
+const ROW = 'flex min-h-12 items-center gap-3 border-b border-border transition-colors focus-within:border-ring'
+const TOGGLE_ROW = 'flex min-h-16 items-center justify-between gap-3 border-b border-border py-2'
+const ROW_LABEL = 'shrink-0 text-[14px]'
+const FIELD =
+  'h-12 min-w-0 flex-1 rounded-none border-0 bg-transparent px-0 text-right focus-visible:ring-0'
+const SELECT =
+  'h-11 rounded-xl bg-muted px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring/30'
+const ERROR = 'mt-1 text-[12px] text-destructive'
+
+const INTERVAL_UNIT: Record<RecurringFrequency, string> = {
+  daily: 'day',
+  weekly: 'week',
+  monthly: 'month',
+}
 
 const SPLIT_NOTE = /^Split: \D*([\d,.]+) \/ (\d+)(?: · ([\s\S]*))?$/
 
@@ -70,7 +98,7 @@ function shareMinor(total: string, people: string): number | null {
   return Math.round(t / Number(people))
 }
 
-function defaults(date: Date): FormValues {
+function defaults(date: Date, paymentMethod: PaymentMethod = 'upi'): FormValues {
   return {
     amount: '',
     title: '',
@@ -78,11 +106,12 @@ function defaults(date: Date): FormValues {
     date: format(date, 'yyyy-MM-dd'),
     time: format(date, 'HH:mm'),
     note: '',
-    paymentMethod: 'upi',
+    paymentMethod,
     merchant: '',
     location: '',
     isRecurring: false,
     recurringFrequency: 'monthly' as RecurringFrequency,
+    recurringInterval: '1',
     isSplit: false,
     splitTotal: '',
     splitPeople: '2',
@@ -120,13 +149,18 @@ export function ExpenseFormSheet() {
         location: expense.location ?? '',
         isRecurring: expense.isRecurring,
         recurringFrequency: 'monthly',
+        recurringInterval: '1',
         isSplit: Boolean(m),
         splitTotal: m ? (m[1] ?? '').replace(/,/g, '') : '',
         splitPeople: m ? (m[2] ?? '2') : '2',
       })
       if (m) setShowMore(true)
     } else {
-      form.reset(defaults(defaultDate ?? new Date()))
+      // Read once on open (not subscribed): a background sync must not reset a half-filled form.
+      const latest = useDataStore
+        .getState()
+        .expenses.reduce<Expense | undefined>((a, e) => (!a || e.occurredAt > a.occurredAt ? e : a), undefined)
+      form.reset(defaults(defaultDate ?? new Date(), latest?.paymentMethod))
     }
   }, [open, expense, defaultDate, form])
 
@@ -168,6 +202,7 @@ export function ExpenseFormSheet() {
           paymentMethod: input.paymentMethod,
           merchant: input.merchant,
           frequency: v.recurringFrequency,
+          interval: Number(v.recurringInterval),
         })
         store.updateExpense(created.id, { recurringRuleId: rule.id })
       }
@@ -204,11 +239,34 @@ export function ExpenseFormSheet() {
   // only starts reflecting live updates once read during render. Reading it
   // only inside onOpenChange below (an event callback, not render) left it
   // permanently stale, silently defeating the discard-confirmation guard.
-  const { errors: err, isDirty } = form.formState
+  const { errors: err, isDirty, isSubmitted } = form.formState
 
   useEffect(() => {
-    if (err.time || err.splitTotal || err.splitPeople) setShowMore(true)
-  }, [err.time, err.splitTotal, err.splitPeople])
+    if (err.time || err.splitTotal || err.splitPeople || err.recurringInterval) setShowMore(true)
+  }, [err.time, err.splitTotal, err.splitPeople, err.recurringInterval])
+
+  const reduceMotion = useReducedMotion()
+  const amountValue = form.watch('amount')
+
+  const expenses = useDataStore((s) => s.expenses)
+  const titleValue = form.watch('title')
+  const suggestions = useMemo(
+    () => (editing ? [] : suggestExpenses(expenses, titleValue)),
+    [editing, expenses, titleValue],
+  )
+  const applySuggestion = (s: ExpenseSuggestion) => {
+    const opts = { shouldDirty: true, shouldValidate: isSubmitted }
+    form.setValue('title', s.title, opts)
+    form.setValue('categoryId', s.categoryId, opts)
+    form.setValue('paymentMethod', s.paymentMethod, opts)
+    form.setValue('merchant', s.merchant ?? '', opts)
+    // Never overwrite a typed amount, and split bills compute their own.
+    if (!form.getValues('isSplit') && !form.getValues('amount')) {
+      form.setValue('amount', toMajorString(s.amount), opts)
+    }
+  }
+  const tap = reduceMotion ? undefined : { scale: 0.97 }
+  const reveal = reduceMotion ? { duration: 0 } : SPRING_SNAPPY
 
   return (
     <>
@@ -224,11 +282,13 @@ export function ExpenseFormSheet() {
       }}
     >
       <SheetContent title={editing ? 'Edit expense' : 'Add expense'}>
-        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="space-y-5 pt-2">
-          <div>
-            <Label htmlFor="amount">Amount</Label>
-            <div className="relative mt-1.5">
-              <span className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-2xl font-semibold text-muted-foreground">
+        <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="pt-2">
+          <div className="pt-2 pb-6 text-center">
+            <Label htmlFor="amount" className="eyebrow text-[11px]">
+              Amount
+            </Label>
+            <div className="mt-2 flex items-baseline justify-center gap-1.5">
+              <span className="num-display pointer-events-none text-[28px] text-muted-foreground">
                 {currencySymbol(currency)}
               </span>
               <Input
@@ -240,240 +300,323 @@ export function ExpenseFormSheet() {
                 readOnly={isSplit}
                 placeholder="0"
                 autoFocus={!editing}
-                className="tnum h-16 pl-10 text-3xl font-bold"
+                // Sized to its content so symbol + figure centre as one unit.
+                style={{ width: `${Math.max(amountValue.length, 1) + 0.5}ch` }}
+                className="num-display h-16 max-w-[calc(100%-2.5rem)] min-w-0 [appearance:textfield] rounded-none border-0 bg-transparent px-0 text-[52px] caret-primary placeholder:text-muted-foreground/50 focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 {...form.register('amount')}
               />
             </div>
             {isSplit && <p className="mt-1 text-[12px] text-muted-foreground">Your share of the split bill</p>}
-            {err.amount && <p className="mt-1 text-[12px] text-destructive">{err.amount.message}</p>}
+            {err.amount && <p className={ERROR}>{err.amount.message}</p>}
           </div>
 
-          <div>
-            <Label>Category</Label>
+          <div className="pb-2">
+            <Label className="eyebrow text-[11px]">Category</Label>
             <Controller
               control={form.control}
               name="categoryId"
               render={({ field }) => (
-                <div className="mt-2 grid grid-cols-5 gap-2">
+                <div className="mt-2 grid grid-cols-5 gap-1.5">
                   {categories
                     .slice()
                     .sort((a, b) => a.sortOrder - b.sortOrder)
                     .map((c) => (
-                      <button
+                      <motion.button
                         key={c.id}
                         type="button"
                         onClick={() => field.onChange(c.id)}
                         aria-pressed={field.value === c.id}
+                        whileTap={tap}
+                        transition={SPRING_SNAPPY}
                         className={cn(
-                          'flex flex-col items-center gap-1 rounded-xl p-1.5 pt-2 transition-all',
+                          'flex min-h-16 flex-col items-center gap-1.5 rounded-xl px-1 py-2 transition-colors',
                           field.value === c.id
-                            ? 'bg-primary/10 ring-2 ring-primary'
-                            : 'hover:bg-muted',
+                            ? 'bg-primary/10 text-foreground ring-2 ring-primary ring-inset'
+                            : 'text-muted-foreground hover:bg-muted',
                         )}
                       >
                         <CategoryIcon category={c} size="sm" />
                         <span className="w-full truncate text-center text-[10px] font-medium tracking-[0.02em]">
                           {c.name}
                         </span>
-                      </button>
+                      </motion.button>
                     ))}
                 </div>
               )}
             />
-            {err.categoryId && (
-              <p className="mt-1 text-[12px] text-destructive">{err.categoryId.message}</p>
-            )}
+            {err.categoryId && <p className={ERROR}>{err.categoryId.message}</p>}
             <button
               type="button"
               onClick={() => {
                 closeExpenseSheet()
                 navigate('/categories')
               }}
-              className="mt-1.5 text-[12px] font-medium text-primary"
+              className="min-h-11 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               Manage categories
             </button>
           </div>
 
-          <div>
-            <Label htmlFor="title">Title</Label>
-            <Input
-              id="title"
-              placeholder="e.g. Lunch from McD"
-              className="mt-1.5"
-              {...form.register('title')}
-            />
-            {err.title && <p className="mt-1 text-[12px] text-destructive">{err.title.message}</p>}
+          <div className="border-t border-border">
+            <div className={ROW}>
+              <Label htmlFor="title" className={ROW_LABEL}>
+                Title
+              </Label>
+              <Input id="title" placeholder="e.g. Lunch from McD" className={FIELD} {...form.register('title')} />
+            </div>
+            {err.title && <p className={ERROR}>{err.title.message}</p>}
+            {suggestions.length > 0 && (
+              <div
+                role="group"
+                aria-label="Suggestions"
+                className="-mx-1 flex gap-2 overflow-x-auto border-b border-border px-1 py-2"
+              >
+                {suggestions.map((s) => (
+                  <motion.button
+                    key={s.title.toLowerCase()}
+                    type="button"
+                    aria-label={`Use ${s.title}`}
+                    onClick={() => applySuggestion(s)}
+                    whileTap={tap}
+                    transition={SPRING_SNAPPY}
+                    className="flex h-10 max-w-56 shrink-0 items-center gap-1.5 rounded-full bg-muted px-3.5 text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    <span className="truncate text-foreground">{s.title}</span>
+                    <span className="tnum shrink-0">{formatMoney(s.amount, currency)}</span>
+                  </motion.button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div>
-            <Label htmlFor="date">Date</Label>
-            <Input
-              id="date"
-              type="date"
-              max={format(new Date(), 'yyyy-MM-dd')}
-              className="mt-1.5"
-              {...form.register('date')}
-            />
-            {err.date && <p className="mt-1 text-[12px] text-destructive">{err.date.message}</p>}
+            <div className={ROW}>
+              <Label htmlFor="date" className={ROW_LABEL}>
+                Date
+              </Label>
+              <Input
+                id="date"
+                type="date"
+                max={format(new Date(), 'yyyy-MM-dd')}
+                className={FIELD}
+                {...form.register('date')}
+              />
+            </div>
+            {err.date && <p className={ERROR}>{err.date.message}</p>}
           </div>
 
           <button
             type="button"
             onClick={() => setShowMore((v) => !v)}
-            className="flex items-center gap-1.5 text-[13px] font-medium text-primary"
+            className="flex min-h-12 w-full items-center gap-2 text-[14px] font-medium text-muted-foreground transition-colors hover:text-foreground"
             aria-expanded={showMore}
           >
-            <Settings2 className="size-3.5" />
+            <Settings2 className="size-4" />
             More details
-            <ChevronDown className={cn('size-3.5 transition-transform', showMore && 'rotate-180')} />
+            <ChevronDown
+              className={cn(
+                'ml-auto size-4 transition-transform motion-reduce:transition-none',
+                showMore && 'rotate-180',
+              )}
+            />
           </button>
 
-          {showMore && (
-            <div className="animate-fade-in space-y-4">
-              <div>
-                <Label htmlFor="time">Time</Label>
-                <Input id="time" type="time" className="mt-1.5" {...form.register('time')} />
-                {err.time && <p className="mt-1 text-[12px] text-destructive">{err.time.message}</p>}
-              </div>
-
-              <div>
-                <Label>Payment method</Label>
-                <Controller
-                  control={form.control}
-                  name="paymentMethod"
-                  render={({ field }) => (
-                    <div className="mt-2 grid grid-cols-3 gap-2">
-                      {PAYMENT_METHODS.map((p) => (
-                        <button
-                          key={p.value}
-                          type="button"
-                          onClick={() => field.onChange(p.value)}
-                          aria-pressed={field.value === p.value}
-                          className={cn(
-                            'h-9 rounded-lg text-[12px] font-medium transition-all',
-                            field.value === p.value
-                              ? 'bg-primary text-primary-foreground'
-                              : 'bg-muted text-muted-foreground hover:text-foreground',
-                          )}
-                        >
-                          {p.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                />
-              </div>
-
-              <div>
-                <Label htmlFor="note">Note</Label>
-                <Textarea
-                  id="note"
-                  placeholder="Anything worth remembering?"
-                  className="mt-1.5"
-                  {...form.register('note')}
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+          <AnimatePresence initial={false}>
+            {showMore && (
+              <motion.div
+                key="more"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={reveal}
+                // Side padding keeps the switches' focus rings from being clipped.
+                className="-mx-1 overflow-hidden border-t border-border px-1"
+              >
                 <div>
-                  <Label htmlFor="merchant">Merchant</Label>
-                  <Input id="merchant" placeholder="Optional" className="mt-1.5" {...form.register('merchant')} />
-                </div>
-                <div>
-                  <Label htmlFor="location">Location</Label>
-                  <Input id="location" placeholder="Optional" className="mt-1.5" {...form.register('location')} />
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3">
-                <div>
-                  <p className="text-[14px] font-medium">Split bill</p>
-                  <p className="text-[12px] text-muted-foreground">Your share of a shared bill</p>
-                </div>
-                <Controller
-                  control={form.control}
-                  name="isSplit"
-                  render={({ field }) => (
-                    <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Split" />
-                  )}
-                />
-              </div>
-
-              {isSplit && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <Label htmlFor="splitTotal">Total bill</Label>
-                    <Input
-                      id="splitTotal"
-                      type="number"
-                      inputMode="decimal"
-                      step="0.01"
-                      min="0"
-                      className="mt-1.5"
-                      {...form.register('splitTotal')}
-                    />
-                    {err.splitTotal && (
-                      <p className="mt-1 text-[12px] text-destructive">{err.splitTotal.message}</p>
-                    )}
+                  <div className={ROW}>
+                    <Label htmlFor="time" className={ROW_LABEL}>
+                      Time
+                    </Label>
+                    <Input id="time" type="time" className={FIELD} {...form.register('time')} />
                   </div>
-                  <div>
-                    <Label htmlFor="splitPeople">People</Label>
-                    <Input
-                      id="splitPeople"
-                      type="number"
-                      inputMode="numeric"
-                      min="2"
-                      step="1"
-                      className="mt-1.5"
-                      {...form.register('splitPeople')}
-                    />
-                    {err.splitPeople && (
-                      <p className="mt-1 text-[12px] text-destructive">{err.splitPeople.message}</p>
-                    )}
-                  </div>
+                  {err.time && <p className={ERROR}>{err.time.message}</p>}
                 </div>
-              )}
 
-              <div className="flex items-center justify-between rounded-xl bg-muted/60 px-4 py-3">
-                <div>
-                  <p className="text-[14px] font-medium">Recurring expense</p>
-                  <p className="text-[12px] text-muted-foreground">Auto-log on a schedule</p>
-                </div>
-                <Controller
-                  control={form.control}
-                  name="isRecurring"
-                  render={({ field }) => (
-                    <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Recurring" />
-                  )}
-                />
-              </div>
-
-              {form.watch('isRecurring') && !editing && (
-                <div>
-                  <Label htmlFor="recurringFrequency">Repeat</Label>
+                <div className="border-b border-border py-3">
+                  <Label className="text-[14px]">Payment method</Label>
                   <Controller
                     control={form.control}
-                    name="recurringFrequency"
+                    name="paymentMethod"
                     render={({ field }) => (
-                      <select
-                        id="recurringFrequency"
-                        className="mt-1.5 flex h-10 w-full rounded-xl border border-input bg-background px-3 text-[14px]"
-                        value={field.value}
-                        onChange={field.onChange}
-                      >
-                        <option value="daily">Every day</option>
-                        <option value="weekly">Every week</option>
-                        <option value="monthly">Every month</option>
-                      </select>
+                      <div className="mt-2.5 grid grid-cols-3 gap-2">
+                        {PAYMENT_METHODS.map((p) => (
+                          <motion.button
+                            key={p.value}
+                            type="button"
+                            onClick={() => field.onChange(p.value)}
+                            aria-pressed={field.value === p.value}
+                            whileTap={tap}
+                            transition={SPRING_SNAPPY}
+                            className={cn(
+                              'h-11 rounded-full text-[13px] font-medium transition-colors',
+                              field.value === p.value
+                                ? 'bg-foreground text-background'
+                                : 'bg-muted text-muted-foreground hover:text-foreground',
+                            )}
+                          >
+                            {p.label}
+                          </motion.button>
+                        ))}
+                      </div>
                     )}
                   />
                 </div>
-              )}
-            </div>
-          )}
 
-          <div className="space-y-2">
+                <div className="border-b border-border py-3 transition-colors focus-within:border-ring">
+                  <Label htmlFor="note" className="text-[14px]">
+                    Note
+                  </Label>
+                  <Textarea
+                    id="note"
+                    placeholder="Anything worth remembering?"
+                    className="mt-1 min-h-14 rounded-none border-0 bg-transparent px-0 py-1 focus-visible:ring-0"
+                    {...form.register('note')}
+                  />
+                </div>
+
+                <div className={ROW}>
+                  <Label htmlFor="merchant" className={ROW_LABEL}>
+                    Merchant
+                  </Label>
+                  <Input id="merchant" placeholder="Optional" className={FIELD} {...form.register('merchant')} />
+                </div>
+                <div className={ROW}>
+                  <Label htmlFor="location" className={ROW_LABEL}>
+                    Location
+                  </Label>
+                  <Input id="location" placeholder="Optional" className={FIELD} {...form.register('location')} />
+                </div>
+
+                <div className={TOGGLE_ROW}>
+                  <div>
+                    <p className="text-[15px] font-medium">Split bill</p>
+                    <p className="text-[12px] text-muted-foreground">Your share of a shared bill</p>
+                  </div>
+                  <Controller
+                    control={form.control}
+                    name="isSplit"
+                    render={({ field }) => (
+                      <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Split" />
+                    )}
+                  />
+                </div>
+
+                {isSplit && (
+                  <>
+                    <div>
+                      <div className={ROW}>
+                        <Label htmlFor="splitTotal" className={ROW_LABEL}>
+                          Total bill
+                        </Label>
+                        <Input
+                          id="splitTotal"
+                          type="number"
+                          inputMode="decimal"
+                          step="0.01"
+                          min="0"
+                          className={cn(FIELD, 'tnum')}
+                          {...form.register('splitTotal')}
+                        />
+                      </div>
+                      {err.splitTotal && <p className={ERROR}>{err.splitTotal.message}</p>}
+                    </div>
+                    <div>
+                      <div className={ROW}>
+                        <Label htmlFor="splitPeople" className={ROW_LABEL}>
+                          People
+                        </Label>
+                        <Input
+                          id="splitPeople"
+                          type="number"
+                          inputMode="numeric"
+                          min="2"
+                          step="1"
+                          className={cn(FIELD, 'tnum')}
+                          {...form.register('splitPeople')}
+                        />
+                      </div>
+                      {err.splitPeople && <p className={ERROR}>{err.splitPeople.message}</p>}
+                    </div>
+                  </>
+                )}
+
+                <div className={TOGGLE_ROW}>
+                  <div>
+                    <p className="text-[15px] font-medium">Recurring expense</p>
+                    <p className="text-[12px] text-muted-foreground">Auto-log on a schedule</p>
+                  </div>
+                  <Controller
+                    control={form.control}
+                    name="isRecurring"
+                    render={({ field }) => (
+                      <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Recurring" />
+                    )}
+                  />
+                </div>
+
+                {form.watch('isRecurring') && !editing && (
+                  <>
+                  <div className={cn(ROW, 'justify-between')}>
+                    <Label htmlFor="recurringFrequency" className={ROW_LABEL}>
+                      Repeat
+                    </Label>
+                    <Controller
+                      control={form.control}
+                      name="recurringFrequency"
+                      render={({ field }) => (
+                        <select
+                          id="recurringFrequency"
+                          className={SELECT}
+                          value={field.value}
+                          onChange={field.onChange}
+                        >
+                          <option value="daily">Every day</option>
+                          <option value="weekly">Every week</option>
+                          <option value="monthly">Every month</option>
+                        </select>
+                      )}
+                    />
+                  </div>
+                  <div>
+                    <div className={ROW}>
+                      <Label htmlFor="recurringInterval" className={ROW_LABEL}>
+                        Every
+                      </Label>
+                      <Input
+                        id="recurringInterval"
+                        type="number"
+                        inputMode="numeric"
+                        min="1"
+                        max={MAX_INTERVAL}
+                        step="1"
+                        aria-invalid={Boolean(err.recurringInterval)}
+                        className={cn(FIELD, 'tnum')}
+                        {...form.register('recurringInterval')}
+                      />
+                      <span className="shrink-0 text-[14px] text-muted-foreground">
+                        {INTERVAL_UNIT[form.watch('recurringFrequency')]}
+                        {form.watch('recurringInterval') === '1' ? '' : 's'}
+                      </span>
+                    </div>
+                    {err.recurringInterval && <p className={ERROR}>{err.recurringInterval.message}</p>}
+                  </div>
+                  </>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="space-y-1 pt-5">
             <Button
               type="submit"
               size="lg"
@@ -488,8 +631,8 @@ export function ExpenseFormSheet() {
             {!editing && (
               <Button
                 type="submit"
-                variant="outline"
-                className="w-full"
+                variant="ghost"
+                className="w-full text-muted-foreground"
                 disabled={form.formState.isSubmitting}
                 onClick={() => {
                   keepOpenRef.current = true

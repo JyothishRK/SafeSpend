@@ -50,25 +50,25 @@ export default function LoginPage() {
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-[26px] font-bold tracking-tight">Welcome back</h1>
-      <p className="mt-1 text-[14px] text-muted-foreground">Log in to sync across devices.</p>
+      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Welcome back</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">Log in to sync across devices.</p>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-8 space-y-4">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-10 space-y-5">
         <div>
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email" className="text-[11px] tracking-[0.08em] uppercase">Email</Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('email')}
           />
           {err.email && <p className="mt-1 text-[12px] text-destructive">{err.email.message}</p>}
         </div>
         <div>
           <div className="flex items-center justify-between">
-            <Label htmlFor="password">Password</Label>
+            <Label htmlFor="password" className="text-[11px] tracking-[0.08em] uppercase">Password</Label>
             <Link to="/forgot-password" className="text-[12px] font-medium text-primary">
               Forgot password?
             </Link>
@@ -78,19 +78,19 @@ export default function LoginPage() {
             type="password"
             autoComplete="current-password"
             placeholder="••••••••"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('password')}
           />
           {err.password && (
             <p className="mt-1 text-[12px] text-destructive">{err.password.message}</p>
           )}
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={loading}>
+        <Button type="submit" size="lg" className="mt-1 h-12 w-full" disabled={loading}>
           {loading ? 'Logging in…' : 'Log in'}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-[13px] text-muted-foreground">
+      <p className="mt-8 text-center text-[13px] text-muted-foreground">
         New here?{' '}
         <Link to="/register" className="font-semibold text-primary">
           Create an account

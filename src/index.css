@@ -3,43 +3,43 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f4f7f6;
-  --foreground: #131b18;
+  /* Porcelain: cool near-white page, white cards, deep teal accent (AA on both). */
+  --background: #f4f5f6;
+  --foreground: #111417;
   --card: #ffffff;
-  --card-foreground: #131b18;
-  --muted: #e9eeec;
-  --muted-foreground: #63706b;
-  --primary: #0d9488;
+  --card-foreground: #111417;
+  --muted: #e9ebee;
+  --muted-foreground: #5c636b;
+  --primary: #0b7468;
   --primary-foreground: #ffffff;
-  --destructive: #dc2626;
+  --destructive: #b3261e;
   --destructive-foreground: #ffffff;
-  --warning: #b45309;
-  --border: #e2e8e6;
-  --input: #e2e8e6;
-  --ring: #0d9488;
-  /* Charts: accent marks the live/today series and an over-pace signal; ghost is the
-   * comparison series (last week) — recessive enough to read as background. */
-  --chart-accent: #f97316;
-  --chart-ghost: #d3dcd9;
+  --warning: #8a5200;
+  --border: #e3e6e9;
+  --input: #d6dade;
+  --ring: #0b7468;
+  --chart-accent: #c2571a;
+  --chart-ghost: #d5d9dd;
 }
 
 .dark {
-  --background: #0f1413;
-  --foreground: #edf2f0;
-  --card: #191f1d;
-  --card-foreground: #edf2f0;
-  --muted: #232b28;
-  --muted-foreground: #8d9994;
-  --primary: #2dd4bf;
-  --primary-foreground: #032622;
-  --destructive: #f87171;
-  --destructive-foreground: #250808;
-  --warning: #fbbf24;
-  --border: #262f2c;
-  --input: #2c3532;
-  --ring: #2dd4bf;
-  --chart-accent: #fb923c;
-  --chart-ghost: #333d3a;
+  /* Obsidian: near-black, one mint accent, numbers lead. */
+  --background: #0b0c0e;
+  --foreground: #f4f5f6;
+  --card: #131518;
+  --card-foreground: #f4f5f6;
+  --muted: #1b1e22;
+  --muted-foreground: #8a8f98;
+  --primary: #3ddbb4;
+  --primary-foreground: #04261f;
+  --destructive: #ff6b6b;
+  --destructive-foreground: #2a0606;
+  --warning: #f5b544;
+  --border: #1e2125;
+  --input: #2a2e33;
+  --ring: #3ddbb4;
+  --chart-accent: #f59e6b;
+  --chart-ghost: #2a2e33;
 }
 
 @theme inline {
@@ -68,7 +68,8 @@
     Arial, sans-serif;
 
   --shadow-soft: 0 1px 2px rgb(16 24 22 / 0.05), 0 8px 24px rgb(16 24 22 / 0.06);
-  --shadow-fab: 0 4px 12px rgb(13 148 136 / 0.35), 0 2px 4px rgb(16 24 22 / 0.1);
+  --shadow-fab:
+    0 6px 20px color-mix(in srgb, var(--primary) 32%, transparent), 0 2px 4px rgb(0 0 0 / 0.18);
 
   --animate-slide-up: slide-up 0.32s cubic-bezier(0.32, 0.72, 0, 1);
   --animate-fade-in: fade-in 0.25s ease-out;
@@ -145,6 +146,23 @@
 
 @utility tnum {
   font-variant-numeric: tabular-nums;
+}
+
+/* Hero money figures: tight, confident, aligned digits. */
+@utility num-display {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+
+/* Small uppercase label that sits above a figure or section. */
+@utility eyebrow {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted-foreground);
 }
 
 @utility pb-safe {
@@ -288,10 +306,10 @@
   position: absolute;
   border-radius: 9999px;
   filter: blur(100px);
-  opacity: 0.22;
+  opacity: 0.1;
 
   .dark & {
-    opacity: 0.14;
+    opacity: 0.07;
   }
 }
 

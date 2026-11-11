@@ -75,7 +75,7 @@ export default function CategoriesPage() {
           }
         />
       ) : (
-        <div className="space-y-2.5">
+        <div>
           {sorted.map((c) => {
             const t = monthTotals.get(c.id)
             return (
@@ -85,7 +85,7 @@ export default function CategoriesPage() {
                   setEditing(c)
                   setFormOpen(true)
                 }}
-                className="flex w-full items-center gap-3 rounded-card border border-border/60 bg-card p-3.5 text-left shadow-soft transition-transform active:scale-[0.99]"
+                className="flex min-h-11 w-full items-center gap-3 border-b border-border py-3 text-left transition-opacity last:border-b-0 active:opacity-60"
               >
                 <CategoryIcon category={c} />
                 <span className="min-w-0 flex-1">
@@ -95,7 +95,7 @@ export default function CategoriesPage() {
                   </span>
                 </span>
                 {t && (
-                  <span className="tnum text-[14px] font-semibold">
+                  <span className="tnum text-[15px] font-semibold">
                     {formatMoney(t.total, currency)}
                   </span>
                 )}

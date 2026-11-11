@@ -39,14 +39,16 @@ export default function BudgetSetupPage() {
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">
-      <h1 className="text-[26px] font-bold tracking-tight">Set your monthly budget</h1>
-      <p className="mt-2 text-[14px] text-muted-foreground">
+      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">
+        Set your monthly budget
+      </h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
         For {monthLabel(monthKey(new Date()))}. You can change it anytime in your profile.
       </p>
 
-      <form onSubmit={submit} className="mt-8">
+      <form onSubmit={submit} className="mt-10">
         <div className="relative">
-          <span className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-3xl font-semibold text-muted-foreground">
+          <span className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-3xl font-medium text-muted-foreground">
             {currencySymbol(currency)}
           </span>
           <Input
@@ -58,16 +60,16 @@ export default function BudgetSetupPage() {
             value={value}
             onChange={(e) => setValue(e.target.value)}
             aria-label="Monthly budget"
-            className="tnum h-20 rounded-card pl-12 text-4xl font-bold"
+            className="num-display h-20 rounded-card pl-12 text-[40px]"
           />
         </div>
-        <p className="mt-3 h-5 text-center text-[13px] font-medium text-primary">
+        <p className="tnum mt-3 h-5 text-center text-[13px] font-medium text-muted-foreground">
           {perDay > 0 && `That's about ${formatMoney(perDay, currency)} per day`}
         </p>
         {touched && minor <= 0 && (
           <p className="text-center text-[12px] text-destructive">Enter an amount greater than 0</p>
         )}
-        <Button type="submit" size="lg" className="mt-6 w-full" disabled={minor <= 0}>
+        <Button type="submit" size="lg" className="mt-6 h-12 w-full" disabled={minor <= 0}>
           Start tracking
         </Button>
         <button
@@ -76,7 +78,7 @@ export default function BudgetSetupPage() {
             setBudget(monthKey(new Date()), DEFAULT_BUDGET_MINOR)
             navigate('/', { replace: true })
           }}
-          className="mt-3 w-full text-center text-[13px] font-medium text-muted-foreground"
+          className="mt-4 w-full text-center text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
           Skip for now — start with {formatMoney(DEFAULT_BUDGET_MINOR, currency)}, edit anytime
         </button>

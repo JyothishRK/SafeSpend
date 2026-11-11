@@ -72,37 +72,37 @@ export default function RegisterPage() {
 
   return (
     <div className="animate-fade-in">
-      <h1 className="text-[26px] font-bold tracking-tight">Create your account</h1>
-      <p className="mt-1 text-[14px] text-muted-foreground">
+      <h1 className="text-[34px] leading-[1.1] font-semibold tracking-[-0.03em]">Create your account</h1>
+      <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">
         {wasGuest ? 'Your guest data comes with you.' : 'Free forever. Sync across devices.'}
       </p>
 
-      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-8 space-y-4">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="mt-10 space-y-5">
         <div>
-          <Label htmlFor="name">Name</Label>
-          <Input id="name" autoComplete="name" placeholder="Your name" className="mt-1.5" {...form.register('name')} />
+          <Label htmlFor="name" className="text-[11px] tracking-[0.08em] uppercase">Name</Label>
+          <Input id="name" autoComplete="name" placeholder="Your name" className="mt-2 h-12" {...form.register('name')} />
           {err.name && <p className="mt-1 text-[12px] text-destructive">{err.name.message}</p>}
         </div>
         <div>
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email" className="text-[11px] tracking-[0.08em] uppercase">Email</Label>
           <Input
             id="email"
             type="email"
             autoComplete="email"
             placeholder="you@example.com"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('email')}
           />
           {err.email && <p className="mt-1 text-[12px] text-destructive">{err.email.message}</p>}
         </div>
         <div>
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password" className="text-[11px] tracking-[0.08em] uppercase">Password</Label>
           <Input
             id="password"
             type="password"
             autoComplete="new-password"
             placeholder="At least 8 characters"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('password')}
           />
           {err.password && (
@@ -110,23 +110,23 @@ export default function RegisterPage() {
           )}
         </div>
         <div>
-          <Label htmlFor="confirm">Confirm password</Label>
+          <Label htmlFor="confirm" className="text-[11px] tracking-[0.08em] uppercase">Confirm password</Label>
           <Input
             id="confirm"
             type="password"
             autoComplete="new-password"
             placeholder="Repeat password"
-            className="mt-1.5"
+            className="mt-2 h-12"
             {...form.register('confirm')}
           />
           {err.confirm && <p className="mt-1 text-[12px] text-destructive">{err.confirm.message}</p>}
         </div>
-        <Button type="submit" size="lg" className="w-full" disabled={loading}>
+        <Button type="submit" size="lg" className="mt-1 h-12 w-full" disabled={loading}>
           {loading ? 'Creating account…' : 'Create account'}
         </Button>
       </form>
 
-      <p className="mt-6 text-center text-[13px] text-muted-foreground">
+      <p className="mt-8 text-center text-[13px] text-muted-foreground">
         Already have an account?{' '}
         <Link to="/login" className="font-semibold text-primary">
           Log in
