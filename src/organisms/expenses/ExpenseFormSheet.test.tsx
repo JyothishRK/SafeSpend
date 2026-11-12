@@ -199,12 +199,12 @@ describe('ExpenseFormSheet', () => {
       updatedAt: '',
     }
 
-    it('shows a chip for a past expense without stealing focus from Amount', () => {
+    it('shows a chip for a past expense and opens without focusing Amount (no mobile keypad)', () => {
       useDataStore.setState({ expenses: [past] })
       useUiStore.setState({ expenseSheet: { open: true } })
       renderSheet()
       expect(screen.getByRole('button', { name: 'Use Metro recharge' })).toHaveAttribute('type', 'button')
-      expect(screen.getByLabelText('Amount')).toHaveFocus()
+      expect(screen.getByLabelText('Amount')).not.toHaveFocus()
     })
 
     it('filters chips as the title is typed', async () => {

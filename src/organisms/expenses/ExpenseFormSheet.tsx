@@ -299,7 +299,6 @@ export function ExpenseFormSheet() {
                 min="0"
                 readOnly={isSplit}
                 placeholder="0"
-                autoFocus={!editing}
                 // Sized to its content so symbol + figure centre as one unit.
                 style={{ width: `${Math.max(amountValue.length, 1) + 0.5}ch` }}
                 className="num-display h-16 max-w-[calc(100%-2.5rem)] min-w-0 [appearance:textfield] rounded-none border-0 bg-transparent px-0 text-[52px] caret-primary placeholder:text-muted-foreground/50 focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
