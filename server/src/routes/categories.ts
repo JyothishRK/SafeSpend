@@ -12,11 +12,16 @@ const categoryBody = z.object({
   color: z.string().min(1),
 })
 
-async function assertUniqueName(userId: string, name: string, excludeId?: string) {
+export async function assertUniqueName(userId: string, name: string, excludeId?: string) {
   const clash = await prisma.category.findFirst({
     where: { userId, deletedAt: null, name, ...(excludeId && { NOT: { id: excludeId } }) },
   })
   if (clash) throw new HttpError('CONFLICT', 'A category with this name already exists')
+}
+
+/** Last in the list. The column is a 32-bit integer, so a timestamp does not fit. */
+export async function nextSortOrder(userId: string): Promise<number> {
+  return prisma.category.count({ where: { userId } })
 }
 
 export const categoriesRouter = Router()
@@ -40,7 +45,7 @@ categoriesRouter.post('/', async (req, res) => {
       name: input.name,
       icon: input.icon,
       color: input.color,
-      sortOrder: Date.now(),
+      sortOrder: await nextSortOrder(req.userId),
     },
   })
   ok(res, { category }, 201)

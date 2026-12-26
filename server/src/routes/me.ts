@@ -6,6 +6,7 @@ import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { sendPush } from '../lib/push.js'
 import { requireAuth } from '../middleware/auth.js'
+import * as limits from '../middleware/limits.js'
 
 export const meRouter = Router()
 meRouter.use(requireAuth)
@@ -34,18 +35,19 @@ meRouter.patch('/', async (req, res) => {
   ok(res, { user: rest })
 })
 
-meRouter.patch('/password', async (req, res) => {
+meRouter.patch('/password', limits.passwordChecks, async (req, res) => {
   const input = z
-    .object({ currentPassword: z.string().min(1), newPassword: z.string().min(8).max(200) })
+    .object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(8).max(200) })
     .parse(req.body)
   const user = await prisma.user.findUnique({ where: { id: req.userId } })
-  if (!user || !verifyPassword(input.currentPassword, user.passwordHash)) {
+  if (!user || !(await verifyPassword(input.currentPassword, user.passwordHash))) {
     throw new HttpError('UNAUTHORIZED', 'Current password is incorrect')
   }
+  const passwordHash = await hashPassword(input.newPassword)
   await prisma.$transaction([
     prisma.user.update({
       where: { id: req.userId },
-      data: { passwordHash: hashPassword(input.newPassword) },
+      data: { passwordHash },
     }),
     prisma.refreshToken.updateMany({
       where: { userId: req.userId, revokedAt: null },
@@ -110,7 +112,7 @@ meRouter.get('/notifications/vapid-public-key', (_req, res) => {
 })
 
 /** Send a one-off push to the caller's own saved subscription — for verifying setup. */
-meRouter.post('/notifications/test', async (req, res) => {
+meRouter.post('/notifications/test', limits.pushTests, async (req, res) => {
   const settings = await prisma.notificationSettings.findUnique({ where: { userId: req.userId } })
   if (!settings?.pushSubscription) {
     throw new HttpError('NOT_FOUND', 'No push subscription saved for this account')

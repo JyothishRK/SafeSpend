@@ -4,7 +4,7 @@ import express from 'express'
 import helmet from 'helmet'
 import { env } from './env.js'
 import { errorHandler } from './middleware/errorHandler.js'
-import { rateLimit } from './middleware/rateLimit.js'
+import * as limits from './middleware/limits.js'
 import { authRouter } from './routes/auth.js'
 import { budgetRouter } from './routes/budget.js'
 import { categoriesRouter } from './routes/categories.js'
@@ -22,19 +22,20 @@ export function createApp() {
   app.disable('x-powered-by')
   app.use(helmet())
   app.use(cors({ origin: env.corsOrigin, credentials: true }))
-  app.use(express.json({ limit: '2mb' })) // guest-upgrade snapshots can be sizable
+  // Only a guest's snapshot and an offline outbox can be sizable.
+  const smallBody = express.json({ limit: '100kb' })
+  const largeBody = express.json({ limit: '2mb' })
+  app.use('/api/v1', limits.api)
+  app.use((req, res, next) =>
+    (/^\/api\/v1\/(auth\/guest\/upgrade|expenses\/batch)\/?$/i.test(req.path) ? largeBody : smallBody)(req, res, next),
+  )
   app.use(cookieParser())
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() })
   })
 
-  // Backstop for every /api/v1 route; auth's own routes layer a stricter
-  // limiter on top (see routes/auth.ts) since those are higher-value targets.
-  const generalLimiter = rateLimit(300, 60_000)
-
   const v1 = express.Router()
-  v1.use(generalLimiter)
   v1.use('/auth', authRouter)
   v1.use('/me', meRouter)
   v1.use('/expenses', expensesRouter)

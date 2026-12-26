@@ -4,10 +4,10 @@ import { z } from 'zod'
 import { env } from '../env.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
-import { hashPassword, verifyPassword } from '../lib/password.js'
+import { checkLogin, hashPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
-import { rateLimit } from '../middleware/rateLimit.js'
+import * as limits from '../middleware/limits.js'
 
 const REFRESH_COOKIE = 'refresh_token'
 const COOKIE_PATH = '/api/v1/auth'
@@ -21,8 +21,8 @@ const credentials = {
   password: z.string().min(8).max(200),
 }
 
-const registerSchema = z.object(credentials)
-const loginSchema = z.object({ email: credentials.email, password: z.string().min(1) })
+export const registerSchema = z.object(credentials)
+const loginSchema = z.object({ email: credentials.email, password: z.string().min(1).max(200) })
 
 const snapshotSchema = z.object({
   expenses: z.array(
@@ -143,23 +143,22 @@ async function issueSession(
 
 /** `db` is the transaction client during guest upgrade so the account and its
  * imported rows commit together — a failed import must not leave a bare user. */
-async function createUser(input: z.infer<typeof registerSchema>, db: Prisma.TransactionClient = prisma) {
+export async function createUser(input: z.infer<typeof registerSchema>, db: Prisma.TransactionClient = prisma) {
   const existing = await db.user.findUnique({ where: { email: input.email } })
   if (existing) throw new HttpError('CONFLICT', 'An account with this email already exists')
   return db.user.create({
     data: {
       name: input.name,
       email: input.email,
-      passwordHash: hashPassword(input.password),
+      passwordHash: await hashPassword(input.password),
       notificationSettings: { create: {} },
     },
   })
 }
 
 export const authRouter = Router()
-const authLimiter = rateLimit(5, 60_000)
 
-authRouter.post('/register', authLimiter, async (req, res) => {
+authRouter.post('/register', limits.signUps, async (req, res) => {
   const input = registerSchema.parse(req.body)
   const user = await createUser(input)
   await prisma.category.createMany({
@@ -170,7 +169,7 @@ authRouter.post('/register', authLimiter, async (req, res) => {
 })
 
 // Guest → account: same as register, but imports the device's local data.
-authRouter.post('/guest/upgrade', authLimiter, async (req, res) => {
+authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
   const input = registerSchema.extend({ snapshot: snapshotSchema }).parse(req.body)
   const { snapshot } = input
 
@@ -221,17 +220,18 @@ authRouter.post('/guest/upgrade', authLimiter, async (req, res) => {
   ok(res, { user: publicUser(user), ...tokens, imported }, 201)
 })
 
-authRouter.post('/login', authLimiter, async (req, res) => {
+authRouter.post('/login', limits.passwordAttempts, async (req, res) => {
   const input = loginSchema.parse(req.body)
   const user = await prisma.user.findUnique({ where: { email: input.email } })
-  if (!user || !verifyPassword(input.password, user.passwordHash)) {
+  const matches = await checkLogin(input.password, user?.passwordHash)
+  if (!user || !matches) {
     throw new HttpError('UNAUTHORIZED', 'Incorrect email or password')
   }
   const tokens = await issueSession(req, res, user)
   ok(res, { user: publicUser(user), ...tokens })
 })
 
-authRouter.post('/refresh', async (req, res) => {
+authRouter.post('/refresh', limits.tokenRefresh, async (req, res) => {
   const presented = presentedRefreshToken(req)
   if (!presented) throw new HttpError('UNAUTHORIZED', 'No refresh token')
 
@@ -293,7 +293,7 @@ authRouter.post('/logout', async (req, res) => {
   res.status(204).end()
 })
 
-authRouter.post('/forgot-password', authLimiter, async (req, res) => {
+authRouter.post('/forgot-password', limits.resetRequests, async (req, res) => {
   const { email } = z.object({ email: credentials.email }).parse(req.body)
   const user = await prisma.user.findUnique({ where: { email } })
   if (user) {
@@ -312,7 +312,7 @@ authRouter.post('/forgot-password', authLimiter, async (req, res) => {
   res.status(202).json({ data: { message: 'If that email is registered, a reset link was sent' } })
 })
 
-authRouter.post('/reset-password', authLimiter, async (req, res) => {
+authRouter.post('/reset-password', limits.resetAttempts, async (req, res) => {
   const { token, password } = z
     .object({ token: z.string().min(10), password: credentials.password })
     .parse(req.body)
@@ -320,10 +320,11 @@ authRouter.post('/reset-password', authLimiter, async (req, res) => {
   if (!row || row.usedAt || row.expiresAt < new Date()) {
     throw new HttpError('UNAUTHORIZED', 'This reset link is invalid or has expired')
   }
+  const passwordHash = await hashPassword(password)
   await prisma.$transaction([
     prisma.user.update({
       where: { id: row.userId },
-      data: { passwordHash: hashPassword(password) },
+      data: { passwordHash },
     }),
     prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
     // New password invalidates every existing login

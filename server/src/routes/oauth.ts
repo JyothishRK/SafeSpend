@@ -6,14 +6,17 @@
  * Refresh tokens share the refresh_token table, their hash stored under a prefix, so a connector token
  * can never be traded for an app session at /api/v1/auth/refresh, or the reverse.
  */
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import express, { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { hashPassword, verifyPassword } from '../lib/password.js'
+import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
+import { HttpError } from '../lib/errors.js'
+import { checkLogin } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
-import { rateLimit } from '../middleware/rateLimit.js'
+import * as limits from '../middleware/limits.js'
+import { createUser, registerSchema } from './auth.js'
 
 export const MCP_URL = `${env.publicUrl}/mcp`
 export const RESOURCE_METADATA_URL = `${env.publicUrl}/.well-known/oauth-protected-resource/mcp`
@@ -29,8 +32,6 @@ const HOSTED_CALLBACKS = [
 
 /** The app looks up bare sha256 hex, which can never equal a value that starts with "mcp:". */
 const refreshHash = (token: string) => `mcp:${sha256(token)}`
-/** Checked when the email is unknown, so that the answer takes as long as for a known one. */
-const DUMMY_HASH = hashPassword(randomBytes(16).toString('hex'))
 
 function isLoopback(uri: string): boolean {
   // Native clients such as Claude Code listen on a random local port (RFC 8252 §7.3).
@@ -90,7 +91,7 @@ const registration = z.object({
   client_name: z.string().max(200).optional(),
 })
 
-oauthRouter.post('/oauth/register', rateLimit(30, 60_000), (req, res) => {
+oauthRouter.post('/oauth/register', limits.oauthMachine, (req, res) => {
   const input = registration.safeParse(req.body)
   if (!input.success || !input.data.redirect_uris.every(isAllowedRedirect)) {
     oauthError(res, 400, 'invalid_redirect_uri', 'Only Claude callback addresses can be registered')
@@ -146,37 +147,31 @@ function checkAuthorize(source: unknown, res: Response): AuthorizeParams | null 
   return null
 }
 
-oauthRouter.get('/oauth/authorize', (req, res) => {
+oauthRouter.get('/oauth/authorize', limits.oauthPages, (req, res) => {
   const p = checkAuthorize(req.query, res)
-  if (p) sendPage(res, 200, signInForm(p))
+  if (p) sendPage(res, 200, accountForm(p, req.query.screen === 'signup' ? 'signup' : 'login'))
 })
 
 const form = express.urlencoded({ extended: false, limit: '20kb' })
 
-/** Guessing is limited for each account, whatever address it comes from. */
-const accountLimiter = rateLimit(5, 60_000, (req) =>
-  String((req.body as { email?: unknown }).email).trim().toLowerCase().slice(0, 320),
-)
-
-oauthRouter.post('/oauth/authorize', form, rateLimit(60, 60_000), async (req, res) => {
+oauthRouter.post('/oauth/authorize', limits.oauthPages, form, async (req, res) => {
   const p = checkAuthorize(req.body, res)
   if (!p) return
-  const { action, email, password } = req.body as Record<string, unknown>
-  if (action === 'deny') {
+  const body = req.body as Record<string, unknown>
+  if (body.action === 'deny') {
     backToClient(res, p, { error: 'access_denied' })
     return
   }
-  accountLimiter(req, res, () => {}) // throws when there were too many attempts
-  const user =
-    typeof email === 'string'
-      ? await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
-      : null
-  const matches =
-    typeof password === 'string' &&
-    password.length <= 200 &&
-    verifyPassword(password, user?.passwordHash ?? DUMMY_HASH)
-  if (!user || !matches) {
-    sendPage(res, 401, signInForm(p, 'Incorrect email or password', typeof email === 'string' ? email : ''))
+  const screen = body.action === 'signup' ? 'signup' : 'login'
+  let user: { id: string }
+  try {
+    user = screen === 'signup' ? await signUp(req, res) : await signIn(req, res)
+  } catch (err) {
+    // Shown on the page, with what was typed except the password.
+    if (!(err instanceof HttpError) && !(err instanceof z.ZodError)) throw err
+    const status = err instanceof HttpError ? err.status : 400
+    const message = err instanceof HttpError ? err.message : (err.issues[0]?.message ?? 'Check your details')
+    sendPage(res, status, accountForm(p, screen, message, body))
     return
   }
   const { token, hash } = newOpaqueToken()
@@ -188,6 +183,37 @@ oauthRouter.post('/oauth/authorize', form, rateLimit(60, 60_000), async (req, re
   })
   backToClient(res, p, { code: token })
 })
+
+async function signIn(req: Request, res: Response) {
+  limits.passwordAttempts(req, res, () => {})
+  const { email, password } = req.body as Record<string, unknown>
+  const user =
+    typeof email === 'string'
+      ? await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
+      : null
+  const known = typeof password === 'string' && password.length <= 200
+  if (!known || !(await checkLogin(password, user?.passwordHash)) || !user) {
+    throw new HttpError('UNAUTHORIZED', 'Incorrect email or password')
+  }
+  return user
+}
+
+const signUpSchema = registerSchema.extend({
+  name: z.string().trim().min(2, 'Enter your name').max(80),
+  email: z.string().trim().email('Enter a valid email address').max(320).toLowerCase(),
+  password: z.string().min(8, 'Use at least 8 characters for the password').max(200),
+})
+
+/** Someone who finds SafeSpend in Claude first can open an account without leaving the page. */
+async function signUp(req: Request, res: Response) {
+  const input = signUpSchema.parse(req.body)
+  limits.signUps(req, res, () => {})
+  return prisma.$transaction(async (tx) => {
+    const user = await createUser(input, tx)
+    await tx.category.createMany({ data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })) })
+    return user
+  })
+}
 
 // ---------- Tokens ----------
 function newRefreshToken(userId: string, familyId: string) {
@@ -214,7 +240,7 @@ function sendTokens(res: Response, userId: string, refreshToken: string) {
   })
 }
 
-oauthRouter.post('/oauth/token', form, rateLimit(300, 60_000), async (req, res) => {
+oauthRouter.post('/oauth/token', limits.oauthMachine, form, async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>
   const text = (key: string) => (typeof body[key] === 'string' ? (body[key] as string) : undefined)
   if (text('client_id') !== CLIENT_ID) return oauthError(res, 401, 'invalid_client', 'Unknown client')
@@ -282,7 +308,7 @@ async function rotate(res: Response, presented: string | undefined) {
 }
 
 // RFC 7009: always 200, so that a caller learns nothing about a token.
-oauthRouter.post('/oauth/revoke', form, rateLimit(60, 60_000), async (req, res) => {
+oauthRouter.post('/oauth/revoke', limits.oauthMachine, form, async (req, res) => {
   const token = (req.body as { token?: unknown } | undefined)?.token
   if (typeof token === 'string') {
     const row = await prisma.refreshToken.findUnique({ where: { tokenHash: refreshHash(token) } })
@@ -309,22 +335,31 @@ function oauthError(res: Response, status: number, error: string, description: s
 const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-function signInForm(p: AuthorizeParams, error = '', email = ''): string {
-  const hidden = Object.entries(p)
-    .filter(([, v]) => v !== undefined)
-    .map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`)
-    .join('')
+function accountForm(
+  p: AuthorizeParams,
+  screen: 'login' | 'signup',
+  error = '',
+  typed: Record<string, unknown> = {},
+): string {
+  const params = Object.entries(p).filter((e): e is [string, string] => e[1] !== undefined)
+  const hidden = params.map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join('')
+  const other = screen === 'login' ? 'signup' : 'login'
+  const switchTo = `/oauth/authorize?${new URLSearchParams([...params, ['screen', other]]).toString()}`
+  const was = (key: string) => (typeof typed[key] === 'string' ? esc((typed[key] as string).slice(0, 320)) : '')
   const host = new URL(p.redirect_uri).host
-  return `<h1>Connect SafeSpend</h1>
-<p>Signing in lets the app at <strong>${esc(host)}</strong> see your budget and expenses, and add or delete expenses for you.</p>
+  const signup = screen === 'signup'
+  return `<h1>${signup ? 'Create your SafeSpend account' : 'Connect SafeSpend'}</h1>
+<p>This lets the app at <strong>${esc(host)}</strong> see your budget and expenses, and add, change or delete them for you. It cannot move money.</p>
 ${isLoopback(p.redirect_uri) ? '<p class="note">This is an app on your own computer. Continue only if you just started this from it.</p>' : ''}
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 <form method="post" action="/oauth/authorize">${hidden}
-<label>Email<input name="email" type="email" autocomplete="username" required value="${esc(email)}"></label>
-<label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-<button name="action" value="allow">Sign in and connect</button>
+${signup ? `<label>Name<input name="name" autocomplete="name" required minlength="2" maxlength="80" value="${was('name')}"></label>` : ''}
+<label>Email<input name="email" type="email" autocomplete="${signup ? 'email' : 'username'}" required value="${was('email')}"></label>
+<label>Password<input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required${signup ? ' minlength="8"' : ''}>${signup ? '<small>At least 8 characters</small>' : ''}</label>
+<button name="action" value="${signup ? 'signup' : 'allow'}">${signup ? 'Create account and connect' : 'Sign in and connect'}</button>
 <button name="action" value="deny" class="quiet" formnovalidate>Cancel</button>
-</form>`
+</form>
+<p class="switch">${signup ? 'Already have an account?' : 'New to SafeSpend?'} <a href="${esc(switchTo)}">${signup ? 'Sign in' : 'Create an account'}</a></p>`
 }
 
 const STYLE = `:root{color-scheme:light dark;--bg:#f4f5f6;--card:#fff;--ink:#17191d;--muted:#5b616a;--line:#cfd3d8;--mint:#3ddbb4;--on:#04261f;--err:#b3261e}
@@ -333,7 +368,7 @@ const STYLE = `:root{color-scheme:light dark;--bg:#f4f5f6;--card:#fff;--ink:#171
 main{width:100%;max-width:400px;background:var(--card);border-radius:20px;padding:28px}h1{font-size:24px;margin:0 0 8px}p{margin:0 0 16px;color:var(--muted)}strong{color:var(--ink)}
 .note{color:var(--ink)}.error{color:var(--err);font-weight:600}label{display:block;font-weight:600;font-size:14px;margin-bottom:14px}
 input:not([type=hidden]){display:block;width:100%;margin-top:6px;padding:12px;font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:12px}
-button{width:100%;padding:13px;border:0;border-radius:12px;font:600 16px system-ui,sans-serif;background:var(--mint);color:var(--on);cursor:pointer}.quiet{margin-top:8px;background:none;color:var(--muted)}
+button{width:100%;padding:13px;border:0;border-radius:12px;font:600 16px system-ui,sans-serif;background:var(--mint);color:var(--on);cursor:pointer}.switch{margin:16px 0 0;text-align:center}a{color:inherit;font-weight:600}small{display:block;margin-top:4px;font-weight:400;color:var(--muted)}.quiet{margin-top:8px;background:none;color:var(--muted)}
 :focus-visible{outline:3px solid var(--mint);outline-offset:2px}`
 
 function sendPage(res: Response, status: number, body: string) {

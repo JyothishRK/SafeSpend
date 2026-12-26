@@ -3,11 +3,12 @@ import { z } from 'zod'
 import { catNameMap, expensesToCsv, expensesToPdf, expensesToXlsx } from '../lib/exportFormats.js'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
+import * as limits from '../middleware/limits.js'
 
 export const exportRouter = Router()
 exportRouter.use(requireAuth)
 
-exportRouter.get('/', async (req, res) => {
+exportRouter.get('/', limits.exports_, async (req, res) => {
   const q = z
     .object({
       format: z.enum(['csv', 'xlsx', 'pdf']).default('csv'),
