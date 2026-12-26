@@ -200,7 +200,7 @@ async function run() {
 
   // Dashboard & analytics
   const dash = await req('GET', '/dashboard?date=2026-07-07')
-  assert(dash.status === 200 && dash.json?.data?.dailySafeSpend !== undefined, 'GET /dashboard')
+  assert(dash.status === 200 && dash.json?.data?.dailyLimit !== undefined, 'GET /dashboard')
   const analytics = await req('GET', '/analytics?from=2026-07-01&to=2026-07-31')
   assert(
     analytics.status === 200 && Array.isArray(analytics.json?.data?.weeklyTotals),
