@@ -42,7 +42,7 @@ background sync activate automatically — no UI changes needed.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | `file:./dev.db` | SQLite path (use `postgresql://…` in production) |
+| `DATABASE_URL` | | PostgreSQL connection string |
 | `PORT` | `4000` | HTTP listen port |
 | `NODE_ENV` | `development` | `production` enables secure cookies |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin |
