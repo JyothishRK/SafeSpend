@@ -56,6 +56,10 @@ const wrong = await formPost(as.authorization_endpoint, { ...params(pkce().chall
 assert.equal(wrong.status, 401)
 const cancel = await formPost(as.authorization_endpoint, { ...params(pkce().challenge), action: 'deny' })
 assert.match(cancel.headers.get('location'), /error=access_denied/)
+for (const [path, type] of [['/favicon.ico', 'image/x-icon'], ['/favicon.svg', 'image/svg+xml'], ['/icon.png', 'image/png']]) {
+  const icon = await fetch(BASE + path)
+  assert.ok(icon.status === 200 && icon.headers.get('content-type').startsWith(type) && icon.headers.get('cross-origin-resource-policy') === 'cross-origin', path)
+}
 step('sign-in page is safe, needs PKCE and the right password')
 
 async function getCode(user, challenge) {
