@@ -1,11 +1,14 @@
 import type { NextFunction, Request, Response } from 'express'
 import { HttpError } from '../lib/errors.js'
 
+/** Express matches paths in any case and with a trailing slash, so the key must not tell those apart. */
+const byIpAndPath = (req: Request) => `${req.ip}:${req.path.toLowerCase().replace(/\/+$/, '')}`
+
 /**
  * Minimal in-memory sliding-window limiter for auth routes. Per-process only —
  * put a shared store (Redis) behind this interface when running >1 instance.
  */
-export function rateLimit(max: number, windowMs: number) {
+export function rateLimit(max: number, windowMs: number, keyOf: (req: Request) => string = byIpAndPath) {
   const hits = new Map<string, number[]>()
 
   setInterval(() => {
@@ -18,7 +21,7 @@ export function rateLimit(max: number, windowMs: number) {
   }, windowMs).unref()
 
   return (req: Request, _res: Response, next: NextFunction) => {
-    const key = `${req.ip}:${req.path}`
+    const key = keyOf(req)
     const now = Date.now()
     const times = (hits.get(key) ?? []).filter((t) => t > now - windowMs)
     if (times.length >= max) {

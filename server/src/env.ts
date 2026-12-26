@@ -19,6 +19,14 @@ export const env = {
   isProd: process.env.NODE_ENV === 'production',
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   appUrl: process.env.APP_URL ?? 'http://localhost:5173',
+  /** Public origin of this API. Render sets RENDER_EXTERNAL_URL by itself. */
+  publicUrl: (
+    process.env.API_PUBLIC_URL ??
+    process.env.RENDER_EXTERNAL_URL ??
+    `http://localhost:${process.env.PORT ?? 4000}`
+  ).replace(/\/+$/, ''),
+  /** Calendar used by the MCP tools when the caller names no time zone. */
+  timeZone: process.env.APP_TIMEZONE ?? 'Asia/Kolkata',
   jwtSecret: required('JWT_SECRET'),
   refreshTokenTtlMs: 30 * 24 * 60 * 60 * 1000, // 30 days
   resetTokenTtlMs: 60 * 60 * 1000, // 1 hour

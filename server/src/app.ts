@@ -11,7 +11,9 @@ import { categoriesRouter } from './routes/categories.js'
 import { expensesRouter } from './routes/expenses.js'
 import { exportRouter } from './routes/export.js'
 import { analyticsRouter, dashboardRouter } from './routes/insights.js'
+import { mcpRouter } from './routes/mcp.js'
 import { meRouter } from './routes/me.js'
+import { oauthRouter } from './routes/oauth.js'
 import { recurringRouter } from './routes/recurring.js'
 import { syncRouter } from './routes/sync.js'
 
@@ -44,6 +46,10 @@ export function createApp() {
   v1.use('/export', exportRouter)
   v1.use('/recurring', recurringRouter)
   app.use('/api/v1', v1)
+
+  // Claude connector: OAuth sign-in plus the MCP endpoint (docs/04-MCP-CONNECTOR.md)
+  app.use(oauthRouter)
+  app.use('/mcp', mcpRouter)
 
   app.use((_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Route not found' } })
