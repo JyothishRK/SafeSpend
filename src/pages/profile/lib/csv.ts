@@ -2,7 +2,9 @@ import { format, parseISO } from 'date-fns'
 import { paymentLabel } from '@/constants/payments'
 import type { Category, Expense } from '@/types'
 
-const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+// A leading = + - @ would run as a formula in a spreadsheet, so it gets a ' in front.
+const plain = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
+const esc = (v: string) => (/[",\r\n]/.test(v) ? `"${plain(v).replace(/"/g, '""')}"` : plain(v))
 
 export function expensesToCsv(expenses: Expense[], categories: Category[]): string {
   const catName = new Map(categories.map((c) => [c.id, c.name]))

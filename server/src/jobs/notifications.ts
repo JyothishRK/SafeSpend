@@ -2,6 +2,7 @@ import cron from 'node-cron'
 import { budgetSummary, monthKey, monthRange } from '../lib/budget.js'
 import { isPushEnabled, sendPush } from '../lib/push.js'
 import { prisma } from '../lib/prisma.js'
+import { runSafely } from './run.js'
 
 function formatInr(minor: number) {
   return `₹${(minor / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
@@ -135,8 +136,8 @@ async function sendThresholdAlerts() {
 
 export function startNotificationJobs() {
   if (!isPushEnabled()) return
-  cron.schedule('0 8 * * *', () => void sendMorningDigests())
-  cron.schedule('0 20 * * *', () => void sendDailyReminders())
-  cron.schedule('0 * * * *', () => void sendThresholdAlerts())
+  cron.schedule('0 8 * * *', () => runSafely('push', sendMorningDigests))
+  cron.schedule('0 20 * * *', () => runSafely('push', sendDailyReminders))
+  cron.schedule('0 * * * *', () => runSafely('push', sendThresholdAlerts))
   console.log('[push] notification cron jobs scheduled')
 }

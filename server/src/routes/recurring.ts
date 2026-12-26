@@ -1,15 +1,17 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { amountMinor, idText } from '../lib/bounded.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { initialNextRun } from '../lib/recurring.js'
 import { prisma } from '../lib/prisma.js'
+import { assertRoom } from '../lib/quota.js'
 import { requireAuth } from '../middleware/auth.js'
 
 const ruleBody = z.object({
-  amount: z.number().int().positive(),
+  amount: amountMinor,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
-  categoryId: z.string().min(1),
+  categoryId: idText,
   paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
   merchant: z.string().max(120).nullish(),
   frequency: z.enum(['daily', 'weekly', 'monthly']),
@@ -53,6 +55,7 @@ recurringRouter.post('/', async (req, res) => {
     }
   }
   await assertCategory(req.userId, input.categoryId)
+  await assertRoom(req.userId, 'recurringRule')
   const nextRunAt = initialNextRun(
     input.frequency,
     input.interval,

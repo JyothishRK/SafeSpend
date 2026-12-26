@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'CONFLICT'
   | 'RATE_LIMITED'
   | 'NOT_IMPLEMENTED'
+  | 'UNAVAILABLE'
   | 'INTERNAL'
 
 const statusByCode: Record<ErrorCode, number> = {
@@ -18,6 +19,7 @@ const statusByCode: Record<ErrorCode, number> = {
   CONFLICT: 409,
   RATE_LIMITED: 429,
   NOT_IMPLEMENTED: 501,
+  UNAVAILABLE: 503,
   INTERNAL: 500,
 }
 

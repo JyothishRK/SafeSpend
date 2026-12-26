@@ -1,13 +1,18 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { catNameMap, expensesToCsv, expensesToPdf, expensesToXlsx } from '../lib/exportFormats.js'
+import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
+import * as limits from '../middleware/limits.js'
+
+/** Files are built in memory, and a PDF or workbook holds up other requests while it is. */
+const MAX_ROWS = { csv: 50_000, xlsx: 10_000, pdf: 2_000 } as const
 
 export const exportRouter = Router()
 exportRouter.use(requireAuth)
 
-exportRouter.get('/', async (req, res) => {
+exportRouter.get('/', limits.exports_, async (req, res) => {
   const q = z
     .object({
       format: z.enum(['csv', 'xlsx', 'pdf']).default('csv'),
@@ -29,9 +34,13 @@ exportRouter.get('/', async (req, res) => {
         }),
       },
       orderBy: { occurredAt: 'desc' },
+      take: MAX_ROWS[q.format] + 1,
     }),
     prisma.category.findMany({ where: { userId: req.userId } }),
   ])
+  if (expenses.length > MAX_ROWS[q.format]) {
+    throw new HttpError('VALIDATION_ERROR', `At most ${MAX_ROWS[q.format].toLocaleString('en-US')} expenses fit in one ${q.format.toUpperCase()} file. Choose a shorter period`)
+  }
   const names = catNameMap(categories)
   const stamp = new Date().toISOString().slice(0, 10)
 

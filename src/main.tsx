@@ -11,6 +11,8 @@ import '@/index.css'
 document.addEventListener('touchstart', () => {}, { passive: true })
 
 registerSW({ immediate: true })
+// Earlier versions kept API answers here, whoever was signed in.
+if ('caches' in window) void caches.delete('api-cache')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

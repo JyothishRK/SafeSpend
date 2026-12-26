@@ -1,16 +1,18 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { amountMinor, boundedArray, idText, styleText } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
+import { assertRoom } from '../lib/quota.js'
 import { requireAuth } from '../middleware/auth.js'
 
 export const expenseBody = z.object({
   id: z.string().uuid(),
-  amount: z.number().int().positive('Amount must be greater than 0'),
+  amount: amountMinor,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
-  categoryId: z.string().min(1),
+  categoryId: idText,
   occurredAt: z
     .string()
     .datetime()
@@ -19,7 +21,7 @@ export const expenseBody = z.object({
   merchant: z.string().max(120).nullish(),
   location: z.string().max(120).nullish(),
   isRecurring: z.boolean().default(false),
-  recurringRuleId: z.string().nullish(),
+  recurringRuleId: idText.nullish(),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 })
@@ -115,6 +117,7 @@ expensesRouter.post('/', async (req, res) => {
     return
   }
   await assertCategory(req.userId, input.categoryId)
+  await assertRoom(req.userId, 'expense')
   const expense = await prisma.expense.create({ data: toRow(req.userId, input) })
   ok(res, { expense }, 201)
 })
@@ -124,44 +127,49 @@ expensesRouter.post('/', async (req, res) => {
  * reports its own outcome so one poisoned op doesn't block the queue.
  */
 export const batchSchema = z.object({
-  operations: z.array(
+  operations: boundedArray(
     z.object({
-      opId: z.string(),
+      opId: z.string().max(100),
       entity: z.enum(['expense', 'category', 'budget', 'recurringRule']),
       op: z.enum(['create', 'update', 'delete']),
       payload: z.unknown(),
-      ts: z.string(),
+      ts: z.string().max(40),
     }),
-  ).max(100, 'Too many operations (max 100)'),
+    100,
+    'Too many operations (max 100)',
+  ),
 })
 
 const categoryPayload = z.object({
-  id: z.string().min(1),
+  id: idText,
   name: z.string().trim().min(1).max(24),
-  icon: z.string(),
-  color: z.string(),
+  icon: styleText,
+  color: styleText,
   isDefault: z.boolean().optional(),
-  sortOrder: z.number().optional(),
+  sortOrder: z.number().int().min(-1_000_000).max(1_000_000).optional().catch(0),
 })
 
 const budgetPayload = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),
-  amount: z.number().int().positive(),
+  amount: amountMinor,
 })
 
 const recurringPayload = z.object({
   id: z.string().uuid(),
-  amount: z.number().int().positive('Amount must be greater than 0'),
+  amount: amountMinor,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
-  categoryId: z.string().min(1),
+  categoryId: idText,
   paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
   merchant: z.string().max(120).nullish(),
   frequency: z.enum(['daily', 'weekly', 'monthly']),
   interval: z.number().int().min(1).max(12).default(1),
   dayOfWeek: z.number().int().min(0).max(6).nullish(),
   dayOfMonth: z.number().int().min(1).max(31).nullish(),
-  nextRunAt: z.string().datetime(),
+  nextRunAt: z
+    .string()
+    .datetime()
+    .refine((v) => v >= '2000', 'Invalid next date'),
   lastRunAt: z.string().datetime().nullish(),
   active: z.boolean().default(true),
   createdAt: z.string().datetime().optional(),
@@ -192,6 +200,15 @@ function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
 type BatchOp = z.infer<typeof batchSchema>['operations'][number]
 type BatchResult = { opId: string; ok: boolean; error?: string }
 type Known = { id: string; userId: string; updatedAt: Date }
+
+/** What the app may see of a failure. A database message can name tables and values. */
+function reasonOf(err: unknown): string {
+  if (err instanceof HttpError) return err.message
+  if (err instanceof z.ZodError) return `Validation: ${err.issues[0]?.message ?? 'invalid'}`
+  if (err instanceof Error && err.message === 'id conflict') return err.message
+  console.error('[batch]', err instanceof Error ? err.message.slice(0, 500) : err)
+  return 'failed'
+}
 
 const payloadId = (o: BatchOp) => (o.payload as { id?: unknown } | null)?.id
 
@@ -229,10 +246,11 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
     const batch = pendingCreates
     pendingCreates = []
     try {
+      await assertRoom(userId, 'expense', batch.length)
       await prisma.expense.createMany({ data: batch.map((p) => p.row), skipDuplicates: true })
       for (const p of batch) results[p.i] = { opId: p.opId, ok: true }
     } catch (err) {
-      const error = err instanceof Error ? err.message : 'failed'
+      const error = reasonOf(err)
       for (const p of batch) results[p.i] = { opId: p.opId, ok: false, error }
     }
   }
@@ -287,6 +305,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
             for (const r of await loadExpenses()) expById.set(r.id, r)
           } else if (op.op === 'create') {
             const c = categoryPayload.parse(op.payload)
+            if (!liveCats.has(c.id)) await assertRoom(userId, 'category')
             await prisma.category.upsert({
               where: { userId_id: { userId, id: c.id } },
               create: { ...c, userId, isDefault: c.isDefault ?? false, sortOrder: c.sortOrder ?? 0 },
@@ -314,6 +333,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
             if (existing && existing.userId !== userId) throw new Error('id conflict')
             if (!existing || (r.updatedAt && new Date(r.updatedAt) >= existing.updatedAt)) {
               const row = toRuleRow(userId, r)
+              if (!existing) await assertRoom(userId, 'recurringRule')
               await prisma.recurringRule.upsert({
                 where: { id: r.id },
                 create: row,
@@ -333,7 +353,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
       }
       results[i] = { opId: op.opId, ok: true }
     } catch (err) {
-      results[i] = { opId: op.opId, ok: false, error: err instanceof Error ? err.message : 'failed' }
+      results[i] = { opId: op.opId, ok: false, error: reasonOf(err) }
     }
   }
   await flush()
@@ -380,6 +400,8 @@ expensesRouter.delete('/:id', async (req, res) => {
 export async function softDeleteCategory(userId: string, id: string, reassignTo?: string) {
   if (id === FALLBACK_CATEGORY_ID) throw new HttpError('FORBIDDEN', '"Others" cannot be deleted')
   const target = reassignTo ?? FALLBACK_CATEGORY_ID
+  if (target === id) throw new HttpError('VALIDATION_ERROR', 'Choose another category')
+  if (target !== FALLBACK_CATEGORY_ID) await assertCategory(userId, target)
   await prisma.$transaction(async (tx) => {
     // Ensure fallback exists (recreate the seeded "Others" if it was deleted)
     await tx.category.upsert({
@@ -396,6 +418,10 @@ export async function softDeleteCategory(userId: string, id: string, reassignTo?
       update: { deletedAt: null },
     })
     await tx.expense.updateMany({
+      where: { userId, categoryId: id },
+      data: { categoryId: target, updatedAt: new Date() },
+    })
+    await tx.recurringRule.updateMany({
       where: { userId, categoryId: id },
       data: { categoryId: target, updatedAt: new Date() },
     })

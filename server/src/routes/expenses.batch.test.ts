@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => {
   const fn = () => ({
     findMany: vi.fn(),
+    count: vi.fn(),
     createMany: vi.fn(),
     upsert: vi.fn(),
     updateMany: vi.fn(),
@@ -51,6 +52,7 @@ beforeEach(() => {
   m.prisma.expense.findMany.mockResolvedValue([])
   m.prisma.recurringRule.findMany.mockResolvedValue([])
   m.prisma.expense.createMany.mockResolvedValue({ count: 0 })
+  for (const k of ['expense', 'category', 'recurringRule'] as const) m.prisma[k].count.mockResolvedValue(0)
 })
 
 describe('applyBatch', () => {
@@ -149,9 +151,9 @@ describe('applyBatch', () => {
       exp(2),
     ])
     expect(res).toEqual([
-      { opId: 'op1', ok: false, error: 'db down' },
+      { opId: 'op1', ok: false, error: 'failed' },
       { opId: 'b', ok: true },
-      { opId: 'op2', ok: false, error: 'db down' },
+      { opId: 'op2', ok: false, error: 'failed' },
     ])
   })
 

@@ -5,7 +5,10 @@ import { HttpError, ok } from '../lib/errors.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { sendPush } from '../lib/push.js'
+import { pushSubscriptionSchema } from '../lib/pushSubscription.js'
+import { forgetSessions } from '../lib/sessions.js'
 import { requireAuth } from '../middleware/auth.js'
+import * as limits from '../middleware/limits.js'
 
 export const meRouter = Router()
 meRouter.use(requireAuth)
@@ -24,7 +27,7 @@ meRouter.patch('/', async (req, res) => {
   const input = z
     .object({
       name: z.string().trim().min(2).max(80).optional(),
-      avatarUrl: z.string().url().nullish(),
+      avatarUrl: z.string().url().max(500).nullish(),
       currency: z.string().length(3).optional(),
       theme: z.enum(['system', 'light', 'dark']).optional(),
     })
@@ -34,24 +37,27 @@ meRouter.patch('/', async (req, res) => {
   ok(res, { user: rest })
 })
 
-meRouter.patch('/password', async (req, res) => {
+meRouter.patch('/password', limits.passwordChecks, async (req, res) => {
   const input = z
-    .object({ currentPassword: z.string().min(1), newPassword: z.string().min(8).max(200) })
+    .object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(8).max(200) })
     .parse(req.body)
   const user = await prisma.user.findUnique({ where: { id: req.userId } })
-  if (!user || !verifyPassword(input.currentPassword, user.passwordHash)) {
+  if (!user || !(await verifyPassword(input.currentPassword, user.passwordHash))) {
     throw new HttpError('UNAUTHORIZED', 'Current password is incorrect')
   }
+  const passwordHash = await hashPassword(input.newPassword)
   await prisma.$transaction([
     prisma.user.update({
       where: { id: req.userId },
-      data: { passwordHash: hashPassword(input.newPassword) },
+      data: { passwordHash },
     }),
     prisma.refreshToken.updateMany({
-      where: { userId: req.userId, revokedAt: null },
+      // Every other sign-in ends. The one that made the change goes on.
+      where: { userId: req.userId, revokedAt: null, ...(req.sessionId && { familyId: { not: req.sessionId } }) },
       data: { revokedAt: new Date() },
     }),
   ])
+  forgetSessions()
   res.status(204).end()
 })
 
@@ -68,11 +74,12 @@ meRouter.delete('/sessions/:id', async (req, res) => {
     where: { id: req.params.id, userId: req.userId },
     data: { revokedAt: new Date() },
   })
-  // A Claude connector session shares its id with its token family: removing it signs Claude out.
+  // A session shares its id with its token family, so removing it signs that device or Claude out.
   await prisma.refreshToken.updateMany({
     where: { familyId: req.params.id, userId: req.userId, revokedAt: null },
     data: { revokedAt: new Date() },
   })
+  forgetSessions()
   res.status(204).end()
 })
 
@@ -85,12 +92,13 @@ meRouter.put('/notifications', async (req, res) => {
       threshold80: z.boolean(),
       threshold90: z.boolean(),
       threshold100: z.boolean(),
-      pushSubscription: z.unknown().optional(),
+      /** null removes it. */
+      pushSubscription: pushSubscriptionSchema.nullish(),
     })
     .parse(req.body)
   const data = {
     ...input,
-    pushSubscription: input.pushSubscription ? JSON.stringify(input.pushSubscription) : undefined,
+    pushSubscription: input.pushSubscription ? JSON.stringify(input.pushSubscription) : input.pushSubscription,
   }
   const settings = await prisma.notificationSettings.upsert({
     where: { userId: req.userId },
@@ -110,7 +118,7 @@ meRouter.get('/notifications/vapid-public-key', (_req, res) => {
 })
 
 /** Send a one-off push to the caller's own saved subscription — for verifying setup. */
-meRouter.post('/notifications/test', async (req, res) => {
+meRouter.post('/notifications/test', limits.pushTests, async (req, res) => {
   const settings = await prisma.notificationSettings.findUnique({ where: { userId: req.userId } })
   if (!settings?.pushSubscription) {
     throw new HttpError('NOT_FOUND', 'No push subscription saved for this account')
@@ -123,7 +131,13 @@ meRouter.post('/notifications/test', async (req, res) => {
   res.status(204).end()
 })
 
-meRouter.delete('/', async (req, res) => {
+meRouter.delete('/', limits.passwordChecks, async (req, res) => {
+  const { password } = z.object({ password: z.string().min(1, 'Enter your password').max(200) }).parse(req.body ?? {})
+  const user = await prisma.user.findUnique({ where: { id: req.userId } })
+  if (!user || !(await verifyPassword(password, user.passwordHash))) {
+    throw new HttpError('FORBIDDEN', 'Password is incorrect')
+  }
   await prisma.user.delete({ where: { id: req.userId } }) // cascades everything
+  forgetSessions()
   res.status(204).end()
 })

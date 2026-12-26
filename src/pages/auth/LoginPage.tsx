@@ -8,6 +8,7 @@ import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { apiErrorMessage } from '@/shared/services/api/client'
 import { authApi } from '@/shared/services/api/endpoints'
+import { resumePush } from '@/pages/profile/services/subscribe'
 import { prepareForAccount } from '@/shared/services/sync/identity'
 import { syncWithServer } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
@@ -37,6 +38,7 @@ export default function LoginPage() {
       prepareForAccount(user.id)
       useAuthStore.getState().setSession(user, accessToken, refreshToken)
       void syncWithServer()
+      void resumePush(user.id)
       toast(`Welcome back, ${user.name.split(' ')[0]}!`, 'success')
       navigate('/', { replace: true })
     } catch (err) {

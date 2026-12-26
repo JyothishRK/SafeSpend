@@ -3,21 +3,35 @@
  * native-build dependencies. Format: scrypt$N$salt$hash (params embedded so
  * they can be raised later without invalidating old hashes).
  */
-import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
+import { randomBytes, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto'
 
 const N = 2 ** 15
 const KEYLEN = 64
 
-export function hashPassword(password: string): string {
+/** Off the event loop: one hash takes some 70 ms, which would hold up every other request. */
+const derive = (password: string, salt: string, options: ScryptOptions) =>
+  new Promise<Buffer>((resolve, reject) =>
+    scrypt(password, salt, KEYLEN, options, (err, key) => (err ? reject(err) : resolve(key))),
+  )
+
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16).toString('hex')
-  const hash = scryptSync(password, salt, KEYLEN, { N, maxmem: 128 * N * 8 * 2 }).toString('hex')
+  const hash = (await derive(password, salt, { N, maxmem: 128 * N * 8 * 2 })).toString('hex')
   return `scrypt$${N}$${salt}$${hash}`
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, nStr, salt, hash] = stored.split('$')
   if (scheme !== 'scrypt' || !nStr || !salt || !hash) return false
   const n = Number(nStr)
-  const candidate = scryptSync(password, salt, KEYLEN, { N: n, maxmem: 128 * n * 8 * 2 })
+  const candidate = await derive(password, salt, { N: n, maxmem: 128 * n * 8 * 2 })
   return timingSafeEqual(candidate, Buffer.from(hash, 'hex'))
+}
+
+const dummyHash = hashPassword(randomBytes(16).toString('hex'))
+
+/** For sign-in: takes as long for an unknown account as for a known one, so timing tells nothing. */
+export async function checkLogin(password: string, stored: string | undefined): Promise<boolean> {
+  const matches = await verifyPassword(password, stored ?? (await dummyHash))
+  return matches && stored !== undefined
 }

@@ -17,7 +17,7 @@ const neutralizeFormula = (v: string) => (/^[=+\-@\t\r]/.test(v) ? `'${v}` : v)
 
 const esc = (v: string) => {
   const safe = neutralizeFormula(v)
-  return /[",\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
 export function expensesToCsv(rows: ExportExpense[], catName: Map<string, string>): string {
