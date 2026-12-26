@@ -3,6 +3,7 @@ import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
 import { env } from './env.js'
+import { ICON_ICO, ICON_PNG, ICON_SVG } from './lib/icon.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import * as limits from './middleware/limits.js'
 import { authRouter } from './routes/auth.js'
@@ -38,6 +39,19 @@ export function createApp() {
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', time: new Date().toISOString() })
+  })
+
+  // Clients such as Claude look for a connector's icon at its own address.
+  const icon = (type: string, data: string | Buffer) => (_req: express.Request, res: express.Response) => {
+    res.set({ 'Cache-Control': 'public, max-age=86400', 'Cross-Origin-Resource-Policy': 'cross-origin' }).type(type).send(data)
+  }
+  app.get('/favicon.svg', icon('image/svg+xml', ICON_SVG))
+  app.get('/favicon.ico', icon('image/x-icon', ICON_ICO))
+  app.get(['/icon.png', '/apple-touch-icon.png'], icon('image/png', ICON_PNG))
+  app.get('/', (_req, res) => {
+    res.type('html').send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SafeSpend API</title><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/svg+xml" href="/favicon.svg"><link rel="apple-touch-icon" href="/apple-touch-icon.png"></head><body><p>This is the SafeSpend API. <a href="${env.appUrl}">Open the app</a></p></body></html>`,
+    )
   })
 
   const v1 = express.Router()
