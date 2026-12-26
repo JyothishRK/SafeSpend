@@ -1,99 +1,137 @@
-# SafeSpend — Expense Tracker PWA
+<p align="center"><img src="public/favicon.svg" width="72" alt=""></p>
+<h1 align="center">SafeSpend</h1>
+<p align="center"><strong>Spend without second-guessing.</strong><br>Your entire month in one number, and an expense tracker you just talk to.</p>
+<p align="center">
+  <a href="https://github.com/JyothishRK/SafeSpend/actions/workflows/ci.yml"><img src="https://github.com/JyothishRK/SafeSpend/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/MCP-12_tools-0b7468" alt="MCP, 12 tools">
+  <img src="https://img.shields.io/badge/PWA-works_offline-0b7468" alt="PWA, works offline">
+  <img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" alt="TypeScript">
+</p>
+<p align="center">
+  <a href="https://safespend-1.onrender.com"><strong>Open the app</strong></a> ·
+  <a href="https://safespend-1.onrender.com/connect.html"><strong>Connect Claude</strong></a> ·
+  <a href="docs/media/safespend-promo.mp4"><strong>Watch with sound (45 s)</strong></a>
+</p>
 
-An offline-first, mobile-first PWA that answers one question every day:
+<a href="docs/media/safespend-promo.mp4"><img src="docs/media/preview.gif" width="100%" alt="A month of spending becomes one number, 1,967 rupees safe to spend today. Then someone tells Claude to add lunch and the metro, and the number and the app update."></a>
 
-> **"How much money can I still spend today without exceeding my monthly budget?"**
+## Your month, in one number
+
+You have a budget for the month. But nobody tells you what you can spend *right now*. SafeSpend does:
 
 ```
-Daily Limit = monthly budget / days in month        (static all month)
-Savings     = Σ (Daily Limit − spent that day)      (completed days; net, can go negative)
+safe to spend today = (budget − spent before today) ÷ days left − spent today
 ```
 
-The daily limit is deliberately **static** — it doesn't shift as you spend.
-Finish a day under the limit and the surplus lands in Savings; overspend a day
-and the excess is deducted from Savings (negative savings shows in red).
+Hold back today and tomorrow's number goes up. Overspend and it goes down. No spreadsheets, no guilt, no maths in the shop.
 
-## Run it
+**And there's not a single form to fill in.** SafeSpend is built for the way people use AI now: it is a full
+[MCP](https://modelcontextprotocol.io) server, so you tell Claude what you spent and it's logged. Your number moves, and
+your phone shows it too.
+
+- **One number** that already accounts for everything you spent this month
+- **12 tools, one conversation:** budgets, bills, categories and every expense
+- **Yours alone:** no bank login, no ads, no trackers, and no way to move your money
+
+## Use it with Claude
+
+1. In Claude, open **Settings → Connectors** and add a custom connector.
+2. Enter `https://safespend-3f05.onrender.com/mcp`
+3. Press **Connect**, then sign in or create an account.
+
+Then say things like:
+
+> Add 240 for lunch and 90 for the metro.
+>
+> How much can I spend today?
+>
+> Where did my money go this month, compared with last month?
+>
+> Rent of 15,000 goes out on the 1st of each month.
+
+| Look up | Add | Change |
+| --- | --- | --- |
+| `get_overview` | `add_expense` | `set_budget` |
+| `list_expenses` | `create_category` | `update_expense` |
+| `get_spending_summary` | `add_recurring_expense` | `delete_expense` |
+| `list_categories` | | `stop_recurring_expense` |
+| `list_recurring_expenses` | | |
+
+There are also three prompts: `set_up`, `daily_check_in` and `monthly_review`.
+
+SafeSpend never connects to your bank and can't move money. You can sign Claude out at any time under
+**Profile → Devices and connected apps**.
+
+## The app
+
+<img src="docs/media/screens.png" width="100%" alt="Four screens of the app: today's number and expenses, the calendar, analytics, and the list of connected devices and apps">
+
+- **Offline first.** Log without a connection, and it syncs later. Install it on your phone from the browser.
+- **No account needed.** Guest data stays on your device. Create an account later and bring it along.
+- **Calendar and analytics.** See each day, this week against last week, categories and a month-end forecast.
+- **Recurring expenses, categories and search.**
+- **Reminders and budget alerts** through push notifications.
+- **Your data is yours.** Import CSV, export CSV, Excel or PDF, and delete your account from the app.
+
+## How it works
+
+```mermaid
+flowchart LR
+  claude[Claude] -- "MCP + OAuth 2.1 (PKCE)" --> api
+  pwa["React PWA<br>offline store + outbox"] -- "REST + delta sync" --> api
+  api["Express API"] --> db[(PostgreSQL)]
+```
+
+| Part | Built with |
+| --- | --- |
+| Web app (`src/`) | React 18, TypeScript, Vite, Tailwind CSS 4, Zustand, Recharts, Workbox |
+| API and MCP server (`server/`) | Node.js, Express 5, Prisma, PostgreSQL, Zod, MCP TypeScript SDK |
+| Tests | Vitest, Testing Library, Playwright, end-to-end suites for the API, MCP and security |
+
+## Run it yourself
+
+You need Node.js 22. For the API you also need a PostgreSQL database.
 
 ```bash
+git clone https://github.com/JyothishRK/SafeSpend.git
+cd SafeSpend
 npm install
-npm run dev        # http://localhost:5173 — guest mode, no backend needed
-npm run build      # type-check + production build + PWA service worker
-npm run preview    # serve the production build
+npm run dev          # http://localhost:5173, guest mode, no API needed
 ```
 
-### With the backend (sync + auth)
+With the API, for accounts, sync and Claude:
 
 ```bash
-# Terminal 1 — API
-cd server && npm install && cp .env.example .env && npm run db:push && npm run dev
+cd server
+npm install
+cp .env.example .env # set DATABASE_URL, DIRECT_URL and JWT_SECRET
+npm run db:push
+npm run dev          # http://localhost:4000
 
-# Terminal 2 — PWA (set VITE_API_URL in .env — see .env.example)
-npm run dev
+# in the project root, then restart the web app
+echo "VITE_API_URL=http://localhost:4000" > .env
 ```
 
-Or from the root: `npm run dev:server` in one terminal and `npm run dev` in another.
-
-The app runs fully **local/guest mode** when `VITE_API_URL` is unset. Set it to
-`http://localhost:4000` (or your deployed API) and JWT auth + background sync
-activate without UI changes.
-
-## Stack
-
-React 18 · TypeScript · Vite 6 · Tailwind v4 · shadcn-style UI (Radix + CVA) ·
-React Router 7 · Zustand 5 (persisted, source of truth) · Axios · Zod +
-React Hook Form · Recharts · Lucide · date-fns · vite-plugin-pwa (Workbox) ·
-Vitest + React Testing Library · Playwright · ESLint (with import-boundary
-enforcement for the atomic-design folder layout — see docs/03).
-
-## Testing
+### Tests
 
 ```bash
-npm run lint       # ESLint, incl. atomic-design tier-boundary enforcement
-npm run typecheck  # tsc -b --noEmit
-npm run test        # Vitest unit/component tests
-npm run test:e2e   # Playwright E2E — critical user flows
+npm run lint && npm run typecheck && npm test
+npm run test:e2e                   # browser flows
+cd server && npm test
+npm run test:e2e:mcp               # needs the API running on an empty test database
 ```
-
-CI runs all of the above on every push/PR to `main` (`.github/workflows/ci.yml`).
 
 ## Documentation
 
-| Doc | Contents |
-|---|---|
-| [docs/01-PRODUCT-PLAN.md](docs/01-PRODUCT-PLAN.md) | Information architecture, user flows, navigation, screen-by-screen UI, empty/error states, accessibility, roadmap |
-| [docs/02-BACKEND-DESIGN.md](docs/02-BACKEND-DESIGN.md) | Full PostgreSQL/Prisma schema (indexes, relations), every REST endpoint with payloads, auth + refresh rotation, sync protocol |
-| [docs/03-FRONTEND-ARCHITECTURE.md](docs/03-FRONTEND-ARCHITECTURE.md) | Folder structure, design system (color/type/motion), state management, PWA strategy, offline sync engine, auth flow, performance |
+| | |
+| --- | --- |
+| [Product plan](docs/01-PRODUCT-PLAN.md) | Screens, flows and accessibility |
+| [Backend design](docs/02-BACKEND-DESIGN.md) | Schema, endpoints and the sync protocol |
+| [Frontend architecture](docs/03-FRONTEND-ARCHITECTURE.md) | Structure, design system and offline engine |
+| [Claude connector](docs/04-MCP-CONNECTOR.md) | Tools, sign-in and configuration |
+| [Security](docs/05-SECURITY.md) | Rate limits, sessions and data protection |
 
-## What's implemented
+Found a bug or have an idea? [Open an issue](https://github.com/JyothishRK/SafeSpend/issues). To change code, see
+[CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, see [SECURITY.md](SECURITY.md).
 
-- **Onboarding** — welcome → guest mode → budget setup
-- **Today (dashboard)** — daily-safe-spend hero with over-budget state, stat
-  cards, today's expenses, FAB
-- **Expense CRUD** — bottom-sheet form (Zod validation: amount > 0, no future
-  dates), details sheet, edit/delete with confirm
-- **Categories** — 10 defaults seeded, create/edit/delete with icon + color
-  picker, delete reassigns to "Others"
-- **Calendar** — month grid with spend heat, highest-day 🔥, no-spend days,
-  day drill-down, add-on-that-day
-- **Analytics** — daily/weekly bars, 6-month trend, category donut + top
-  categories, avg daily spend, utilization, month-end projection
-- **Search** — text + filters (date range, category, amount range, payment)
-- **Budget** — edit per month, history with saved/over deltas, auto
-  carry-forward on month rollover
-- **Profile** — identity, currency, light/dark/system theme, notification
-  preferences, CSV export, reset data
-- **Auth screens** — login/register/forgot/reset wired to the API; guest upgrade
-  imports local data; activates when `VITE_API_URL` is set
-- **Backend API** — Express + Prisma (SQLite dev / Postgres prod), JWT auth with
-  refresh rotation, full CRUD, dashboard/analytics, delta sync, CSV export
-- **Background sync** — outbox push + delta pull with LWW merge on login,
-  reconnect, and tab focus
-- **Push notifications** — Web Push with morning digest, daily reminder, and
-  80/90/100% budget alerts (requires VAPID keys on the server)
-- **Excel/PDF export** — server-side `.xlsx` and `.pdf` downloads when API mode
-  is active; CSV export works offline
-- **Recurring expenses** — schedule rules (daily/weekly/monthly); auto-materialize
-  via server cron + local processor for guest mode
-- **PWA** — installable, offline app shell, queued offline mutations (outbox),
-  auto-updating service worker, app shortcut "Add expense"
+[Privacy policy](https://safespend-1.onrender.com/privacy.html) · [Terms](https://safespend-1.onrender.com/terms.html) · [Support](https://safespend-1.onrender.com/support.html)
