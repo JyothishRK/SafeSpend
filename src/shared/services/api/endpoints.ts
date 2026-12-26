@@ -61,7 +61,32 @@ export const authApi = {
   },
 }
 
+export interface AccountSession {
+  id: string
+  deviceName: string | null
+  userAgent: string | null
+  lastSeenAt: string
+  current: boolean
+}
+
 export const meApi = {
+  async changePassword(currentPassword: string, newPassword: string) {
+    requireApi()
+    await api.patch('/me/password', { currentPassword, newPassword })
+  },
+  async sessions() {
+    requireApi()
+    const res = await api.get<{ data: { sessions: AccountSession[] } }>('/me/sessions')
+    return res.data.data.sessions
+  },
+  async endSession(id: string) {
+    requireApi()
+    await api.delete(`/me/sessions/${id}`)
+  },
+  async deleteAccount(password: string) {
+    requireApi()
+    await api.delete('/me', { data: { password } })
+  },
   async update(patch: { name?: string; currency?: string; theme?: string }) {
     requireApi()
     await api.patch('/me', patch)

@@ -13,6 +13,7 @@
     "db:studio": "prisma studio",
     "test": "vitest run",
     "test:watch": "vitest",
+    "seed:reviewer": "node scripts/seed-reviewer.mjs",
     "test:e2e": "node scripts/e2e.mjs",
     "test:e2e:security": "node scripts/e2e-security.mjs",
     "test:e2e:mcp": "node scripts/e2e-mcp.mjs",

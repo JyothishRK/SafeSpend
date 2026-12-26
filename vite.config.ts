@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { loadEnv, type Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { publicPages } from './site/plugin'
 
 /**
  * Content Security Policy for the built page: only the app's own code runs, and it talks only to the API.
@@ -44,6 +45,7 @@ function contentSecurityPolicy(): Plugin {
 export default defineConfig({
   plugins: [
     contentSecurityPolicy(),
+    publicPages(),
     react(),
     tailwindcss(),
     VitePWA({
@@ -73,7 +75,9 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['404.html'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/\.html$/],
         importScripts: ['push-handler.js'],
         // No runtime caching of the API: its answers are private, and a cache is shared by everyone who
         // signs in on this browser. The app keeps its own copy of the data for offline use.

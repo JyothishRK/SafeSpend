@@ -5,13 +5,18 @@ import {
   ChevronRight,
   Download,
   KeyRound,
+  LifeBuoy,
   LogOut,
+  MonitorSmartphone,
   Moon,
   Pencil,
   Shapes,
+  ShieldCheck,
+  Sparkles,
   Trash2,
   Upload,
   UserPlus,
+  UserX,
   Wallet,
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -25,6 +30,9 @@ import { Input } from '@/atoms/input'
 import { Select } from '@/atoms/select'
 import { Switch } from '@/atoms/switch'
 import { CURRENCIES } from '@/constants/payments'
+import { ChangePasswordSheet } from '@/organisms/account/ChangePasswordSheet'
+import { DeleteAccountSheet } from '@/organisms/account/DeleteAccountSheet'
+import { DevicesSheet } from '@/organisms/account/DevicesSheet'
 import { BudgetSheet } from '@/organisms/budget/BudgetSheet'
 import { ImportExpensesSheet } from '@/organisms/expenses/ImportExpensesSheet'
 import { parseExpenseCsv, type ImportRow } from '@/shared/lib/csvImport'
@@ -78,6 +86,7 @@ function Row({
   label,
   detail,
   onClick,
+  href,
   right,
   danger,
 }: {
@@ -85,6 +94,8 @@ function Row({
   label: string
   detail?: string
   onClick?: () => void
+  /** A page outside the app, such as the privacy policy. */
+  href?: string
   right?: ReactNode
   danger?: boolean
 }) {
@@ -98,6 +109,12 @@ function Row({
       {right ?? (!danger && <ChevronRight className="size-4 shrink-0 text-muted-foreground" />)}
     </>
   )
+  if (href)
+    return (
+      <a href={href} className={`${ROW} transition-opacity active:opacity-60`}>
+        {content}
+      </a>
+    )
   return onClick ? (
     <button onClick={onClick} className={`${ROW} transition-opacity active:opacity-60`}>
       {content}
@@ -159,6 +176,7 @@ export default function ProfilePage() {
   const parkedOps = outbox.filter((o) => o.status === 'parked')
 
   const [budgetOpen, setBudgetOpen] = useState(false)
+  const [accountSheet, setAccountSheet] = useState<'password' | 'devices' | 'delete' | null>(null)
   const [resetOpen, setResetOpen] = useState(false)
   const [resetConfirmText, setResetConfirmText] = useState('')
   const [editingName, setEditingName] = useState(false)
@@ -488,17 +506,22 @@ export default function ProfilePage() {
             <Row icon={LogOut} label="Log in" detail="Already have an account?" onClick={() => navigate('/login')} />
           </>
         ) : (
-          <Row
-            icon={KeyRound}
-            label="Change password"
-            detail="Sends a reset link to your email"
-            onClick={() =>
-              navigate('/forgot-password', {
-                state: { email: auth.user?.email },
-              })
-            }
-          />
+          <>
+            <Row icon={KeyRound} label="Change password" onClick={() => setAccountSheet('password')} />
+            <Row
+              icon={MonitorSmartphone}
+              label="Devices and connected apps"
+              detail="See where you're signed in, and sign out"
+              onClick={() => setAccountSheet('devices')}
+            />
+          </>
         )}
+      </Group>
+
+      <Group title="More">
+        <Row icon={Sparkles} label="Use with Claude" detail="Add expenses by telling Claude" href="/connect.html" />
+        <Row icon={LifeBuoy} label="Support" href="/support.html" />
+        <Row icon={ShieldCheck} label="Privacy policy" href="/privacy.html" />
       </Group>
 
       <Group>
@@ -510,6 +533,15 @@ export default function ProfilePage() {
           danger
           onClick={() => setResetOpen(true)}
         />
+        {auth.mode === 'authenticated' && isApiEnabled && (
+          <Row
+            icon={UserX}
+            label="Delete account"
+            detail="Removes your account and data everywhere"
+            danger
+            onClick={() => setAccountSheet('delete')}
+          />
+        )}
       </Group>
 
       <p className="tnum pb-2 text-center text-[11px] tracking-[0.01em] text-muted-foreground">
@@ -524,6 +556,9 @@ export default function ProfilePage() {
         aria-label="CSV file"
         onChange={(e) => void onFileChosen(e)}
       />
+      <ChangePasswordSheet open={accountSheet === 'password'} onOpenChange={(o) => setAccountSheet(o ? 'password' : null)} />
+      <DevicesSheet open={accountSheet === 'devices'} onOpenChange={(o) => setAccountSheet(o ? 'devices' : null)} />
+      <DeleteAccountSheet open={accountSheet === 'delete'} onOpenChange={(o) => setAccountSheet(o ? 'delete' : null)} />
       <BudgetSheet open={budgetOpen} onOpenChange={setBudgetOpen} />
       <ImportExpensesSheet
         open={importOpen}

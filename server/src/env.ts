@@ -18,7 +18,7 @@ export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   isProd: process.env.NODE_ENV === 'production',
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
-  appUrl: process.env.APP_URL ?? 'http://localhost:5173',
+  appUrl: (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/+$/, ''),
   /** Render sets RENDER on its services. Only there is Cloudflare's client address header trusted. */
   onRender: Boolean(process.env.RENDER),
   /** Public origin of this API. Render sets RENDER_EXTERNAL_URL by itself. */

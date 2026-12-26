@@ -363,7 +363,8 @@ ${signup ? `<label>Name<input name="name" autocomplete="name" required minlength
 <button name="action" value="${signup ? 'signup' : 'allow'}">${signup ? 'Create account and connect' : 'Sign in and connect'}</button>
 <button name="action" value="deny" class="quiet" formnovalidate>Cancel</button>
 </form>
-<p class="switch">${signup ? 'Already have an account?' : 'New to SafeSpend?'} <a href="${esc(switchTo)}">${signup ? 'Sign in' : 'Create an account'}</a></p>`
+<p class="switch">${signup ? 'Already have an account?' : 'New to SafeSpend?'} <a href="${esc(switchTo)}">${signup ? 'Sign in' : 'Create an account'}</a></p>
+<p class="switch"><small>${signup ? 'By creating an account you agree to the' : 'Read the'} <a href="${esc(env.appUrl)}/terms.html" target="_blank" rel="noopener">terms</a> and <a href="${esc(env.appUrl)}/privacy.html" target="_blank" rel="noopener">privacy policy</a>.</small></p>`
 }
 
 const STYLE = `:root{color-scheme:light dark;--bg:#f4f5f6;--card:#fff;--ink:#17191d;--muted:#5b616a;--line:#cfd3d8;--mint:#3ddbb4;--on:#04261f;--err:#b3261e}

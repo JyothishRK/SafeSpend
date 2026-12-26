@@ -3,6 +3,8 @@
 Lets a user tell Claude "add ₹200 for lunch" or "how much can I spend today?". It runs inside the
 existing API, so there is no second service to host.
 
+Public guide: `/connect.html` on the web app. Publishing: [06-DIRECTORY-LISTING.md](06-DIRECTORY-LISTING.md).
+
 ## Connect
 
 1. In Claude: Settings → Connectors → Add custom connector.
@@ -49,6 +51,7 @@ OAuth 2.1 authorization code with PKCE (S256), public clients only.
 | --- | --- | --- |
 | `API_PUBLIC_URL` | `RENDER_EXTERNAL_URL` | Set it when a custom domain is added: it must equal the URL users enter |
 | `APP_TIMEZONE` | `Asia/Kolkata` | |
+| `APP_URL` | `http://localhost:5173` | The web app. The sign-in page links to its privacy policy and terms |
 
 No database migration is needed.
 

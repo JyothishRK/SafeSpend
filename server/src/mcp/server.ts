@@ -104,7 +104,13 @@ async function standing(userId: string, zone: string) {
 
 export function buildServer(userId: string) {
   const server = new McpServer(
-    { name: 'safespend', title: 'SafeSpend', version: '1.1.0' },
+    {
+      name: 'safespend',
+      title: 'SafeSpend',
+      version: '1.2.0',
+      websiteUrl: `${env.appUrl}/connect.html`,
+      icons: [{ src: `${env.appUrl}/pwa-512.png`, mimeType: 'image/png', sizes: ['512x512'] }],
+    },
     {
       instructions:
         "SafeSpend is the user's own expense tracker. A monthly budget becomes one number a day: what is safe to spend today. It records spending that already happened and never moves money. Amounts are in main units of the account currency. A new account starts with ten categories and no budget.",

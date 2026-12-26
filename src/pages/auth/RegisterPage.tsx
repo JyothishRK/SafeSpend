@@ -126,6 +126,18 @@ export default function RegisterPage() {
         </Button>
       </form>
 
+      <p className="mt-4 text-center text-[12px] leading-relaxed text-muted-foreground">
+        By creating an account you agree to the{' '}
+        <a href="/terms.html" className="underline">
+          terms
+        </a>{' '}
+        and the{' '}
+        <a href="/privacy.html" className="underline">
+          privacy policy
+        </a>
+        .
+      </p>
+
       <p className="mt-8 text-center text-[13px] text-muted-foreground">
         Already have an account?{' '}
         <Link to="/login" className="font-semibold text-primary">
