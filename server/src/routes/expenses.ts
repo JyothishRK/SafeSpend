@@ -5,7 +5,7 @@ import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
 import { requireAuth } from '../middleware/auth.js'
 
-const expenseBody = z.object({
+export const expenseBody = z.object({
   id: z.string().uuid(),
   amount: z.number().int().positive('Amount must be greater than 0'),
   title: z.string().trim().min(1).max(120),
@@ -36,7 +36,7 @@ const listQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 })
 
-async function assertCategory(userId: string, categoryId: string) {
+export async function assertCategory(userId: string, categoryId: string) {
   const cat = await prisma.category.findUnique({
     where: { userId_id: { userId, id: categoryId } },
   })
@@ -47,7 +47,7 @@ async function assertCategory(userId: string, categoryId: string) {
   }
 }
 
-function toRow(userId: string, e: z.infer<typeof expenseBody>) {
+export function toRow(userId: string, e: z.infer<typeof expenseBody>) {
   return {
     id: e.id,
     userId,
