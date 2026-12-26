@@ -43,7 +43,8 @@ meRouter.patch('/password', limits.passwordChecks, async (req, res) => {
     .parse(req.body)
   const user = await prisma.user.findUnique({ where: { id: req.userId } })
   if (!user || !(await verifyPassword(input.currentPassword, user.passwordHash))) {
-    throw new HttpError('UNAUTHORIZED', 'Current password is incorrect')
+    // Not 401, which clients take for an expired sign-in.
+    throw new HttpError('FORBIDDEN', 'Current password is incorrect')
   }
   const passwordHash = await hashPassword(input.newPassword)
   await prisma.$transaction([
@@ -62,10 +63,17 @@ meRouter.patch('/password', limits.passwordChecks, async (req, res) => {
 })
 
 meRouter.get('/sessions', async (req, res) => {
-  const sessions = await prisma.session.findMany({
-    where: { userId: req.userId, revokedAt: null },
-    orderBy: { lastSeenAt: 'desc' },
+  // A session counts while its token family has a token that still works. The newest one says when it was last used.
+  const live = await prisma.refreshToken.findMany({
+    where: { userId: req.userId, revokedAt: null, expiresAt: { gt: new Date() } },
+    select: { familyId: true, createdAt: true },
+    orderBy: { createdAt: 'asc' },
   })
+  const lastUsed = new Map(live.map((t) => [t.familyId, t.createdAt]))
+  const rows = await prisma.session.findMany({ where: { userId: req.userId, revokedAt: null, id: { in: [...lastUsed.keys()] } } })
+  const sessions = rows
+    .map((s) => ({ ...s, lastSeenAt: lastUsed.get(s.id) ?? s.lastSeenAt, current: s.id === req.sessionId }))
+    .sort((a, b) => Number(b.current) - Number(a.current) || b.lastSeenAt.getTime() - a.lastSeenAt.getTime())
   ok(res, { sessions })
 })
 

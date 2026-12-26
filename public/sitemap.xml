@@ -12,4 +12,20 @@
     <loc>https://safespend-1.onrender.com/register</loc>
     <priority>0.5</priority>
   </url>
+  <url>
+    <loc>https://safespend-1.onrender.com/connect.html</loc>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://safespend-1.onrender.com/support.html</loc>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://safespend-1.onrender.com/privacy.html</loc>
+    <priority>0.5</priority>
+  </url>
+  <url>
+    <loc>https://safespend-1.onrender.com/terms.html</loc>
+    <priority>0.5</priority>
+  </url>
 </urlset>
