@@ -33,8 +33,8 @@ All limits are in `server/src/middleware/limits.ts`. A blocked request gets `429
   password ends it at once. Tokens from before this existed run out within 14 days.
 - Refresh tokens are stored hashed and rotate on use. Reuse signs the family out.
 - Deleting an account needs the password.
-- **Password reset mail** needs `RESEND_API_KEY` and `MAIL_FROM`. Without them, production answers that resets
-  are not available. The link is never logged in production.
+- **Password reset mail** has to be [set up](07-RESET-MAIL.md). Until then, production answers that resets are not
+  available. The link is never logged in production.
 
 ## Data
 
