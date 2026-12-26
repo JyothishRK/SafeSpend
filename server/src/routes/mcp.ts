@@ -26,7 +26,10 @@ const timeZone = z
   .refine(isTimeZone, 'Unknown time zone')
   .default(env.timeZone)
   .describe(`IANA time zone that decides what "today" is. Default ${env.timeZone}.`)
-const day = z.string().date('Expected yyyy-MM-dd')
+const day = z
+  .string()
+  .date('Expected yyyy-MM-dd')
+  .refine((d) => d >= '2000-01-01' && d <= '2100-12-31', 'Choose a day between 2000 and 2100')
 
 function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
@@ -257,6 +260,7 @@ function buildServer(userId: string) {
           occurredAt: occurredAt.toISOString(),
           paymentMethod: input.payment_method,
         })
+        const spentOn = dayKey(occurredAt, input.time_zone)
         const names = new Map<string, string>(categories.map((c) => [c.id, c.name]))
         const twin = input.allow_duplicate
           ? null
@@ -267,6 +271,11 @@ function buildServer(userId: string) {
                 amount: body.amount,
                 title: body.title,
                 categoryId: body.categoryId,
+                paymentMethod: body.paymentMethod,
+                occurredAt: {
+                  gte: zonedInstant(spentOn, input.time_zone),
+                  lt: zonedInstant(addDays(spentOn, 1), input.time_zone),
+                },
                 createdAt: { gte: new Date(now.getTime() - DUPLICATE_WINDOW_MS) },
               },
             })

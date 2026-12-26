@@ -15,11 +15,14 @@ syncRouter.get('/', async (req, res) => {
   const since = z.string().datetime().optional().parse(req.query.since || undefined)
   const changedSince = since ? { updatedAt: { gt: new Date(since) } } : {}
 
+  // Taken before reading, with some overlap, so that a row another client (such as Claude) saves during
+  // this pull comes with the next one. Clients merge by id, so a row that comes twice does no harm.
+  const serverTime = new Date(Date.now() - 5_000).toISOString()
   const [expenses, categories, budgets, recurringRules] = await Promise.all([
     prisma.expense.findMany({ where: { userId: req.userId, ...changedSince } }),
     prisma.category.findMany({ where: { userId: req.userId, ...changedSince } }),
     prisma.budget.findMany({ where: { userId: req.userId, ...changedSince } }),
     prisma.recurringRule.findMany({ where: { userId: req.userId, ...changedSince } }),
   ])
-  ok(res, { expenses, categories, budgets, recurringRules, serverTime: new Date().toISOString() })
+  ok(res, { expenses, categories, budgets, recurringRules, serverTime })
 })

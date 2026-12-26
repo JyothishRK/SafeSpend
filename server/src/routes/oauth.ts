@@ -154,12 +154,11 @@ oauthRouter.get('/oauth/authorize', (req, res) => {
 const form = express.urlencoded({ extended: false, limit: '20kb' })
 
 /** Guessing is limited for each account, whatever address it comes from. */
-const accountLimiter = rateLimit(5, 60_000, (req) => {
-  const email = (req.body as { email?: unknown } | undefined)?.email
-  return typeof email === 'string' ? email.trim().toLowerCase().slice(0, 320) : ''
-})
+const accountLimiter = rateLimit(5, 60_000, (req) =>
+  String((req.body as { email?: unknown }).email).trim().toLowerCase().slice(0, 320),
+)
 
-oauthRouter.post('/oauth/authorize', form, rateLimit(60, 60_000), accountLimiter, async (req, res) => {
+oauthRouter.post('/oauth/authorize', form, rateLimit(60, 60_000), async (req, res) => {
   const p = checkAuthorize(req.body, res)
   if (!p) return
   const { action, email, password } = req.body as Record<string, unknown>
@@ -167,6 +166,7 @@ oauthRouter.post('/oauth/authorize', form, rateLimit(60, 60_000), accountLimiter
     backToClient(res, p, { error: 'access_denied' })
     return
   }
+  accountLimiter(req, res, () => {}) // throws when there were too many attempts
   const user =
     typeof email === 'string'
       ? await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
@@ -339,8 +339,9 @@ button{width:100%;padding:13px;border:0;border-radius:12px;font:600 16px system-
 function sendPage(res: Response, status: number, body: string) {
   noStore(res)
   res.set({
-    // form-action also covers the redirect that follows the form, so the callbacks are named.
-    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://claude.ai https://claude.com http://localhost:* http://127.0.0.1:*; frame-ancestors 'none'; base-uri 'none'`,
+    // No form-action: browsers apply it to every redirect after the form, and Claude's callback may go on
+    // to open its own app. The page runs no script and escapes all input.
+    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'`,
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
   })
