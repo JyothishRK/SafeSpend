@@ -32,7 +32,9 @@ export const env = {
   jwtSecret: required('JWT_SECRET'),
   refreshTokenTtlMs: 30 * 24 * 60 * 60 * 1000, // 30 days
   resetTokenTtlMs: 60 * 60 * 1000, // 1 hour
-  /** Mail for password resets (lib/mail.ts). */
+  /** Mail for password resets (lib/mail.ts): the owner's Gmail, or Resend. */
+  gmailScriptUrl: process.env.GMAIL_SCRIPT_URL,
+  gmailScriptKey: process.env.GMAIL_SCRIPT_KEY,
   resendApiKey: process.env.RESEND_API_KEY,
   mailFrom: process.env.MAIL_FROM,
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY,

@@ -77,6 +77,6 @@ Cron jobs run at 8:00 (morning digest), 20:00 (daily reminder), and hourly (thre
 ## Production notes
 
 - Switch `prisma/schema.prisma` provider to `postgresql` and run migrations.
-- Use a real email provider for password-reset links (currently logged to console in dev).
+- Set up [password reset mail](../docs/07-RESET-MAIL.md) (links are only logged to the console in dev).
 - Put a shared rate-limit store (Redis) behind the in-memory limiter for multi-instance deploys.
 - Swap JWT to RS256 key pair if multiple services verify tokens.

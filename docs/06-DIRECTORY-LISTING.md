@@ -9,7 +9,7 @@ below follow the portal. Rules: [submission](https://claude.com/docs/connectors/
 - [x] `site/owner.json` holds the public name and support address.
 - [ ] Decide on a domain. Everyone must reconnect if the connector's address changes later. With one, set `API_PUBLIC_URL`, `APP_URL`, `CORS_ORIGIN` and `VITE_API_URL`.
 - [ ] Use a server that does not sleep. A free Render instance takes up to a minute to wake, and a connection may fail meanwhile. Until then an UptimeRobot monitor asks for `/health` every 5 minutes.
-- [ ] Set `RESEND_API_KEY` and `MAIL_FROM`, so that people can reset a password.
+- [ ] Set up [reset mail](07-RESET-MAIL.md), so that people can reset a password.
 - [ ] Go through "To check outside the code" in [05-SECURITY.md](05-SECURITY.md).
 - [ ] Create the reviewer account (below).
 - [ ] Add the connector in Claude and run each of the 12 tools once. The portal asks you to confirm it.
