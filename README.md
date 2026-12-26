@@ -1,6 +1,6 @@
 <p align="center"><img src="public/favicon.svg" width="72" alt=""></p>
 <h1 align="center">SafeSpend</h1>
-<p align="center"><strong>Know what you can spend today. Tell Claude what you spent.</strong></p>
+<p align="center"><strong>Spend without second-guessing.</strong><br>Your entire month in one number, and an expense tracker you just talk to.</p>
 <p align="center">
   <a href="https://github.com/JyothishRK/SafeSpend/actions/workflows/ci.yml"><img src="https://github.com/JyothishRK/SafeSpend/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <img src="https://img.shields.io/badge/MCP-12_tools-0b7468" alt="MCP, 12 tools">
@@ -15,18 +15,23 @@
 
 <a href="docs/media/safespend-promo.mp4"><img src="docs/media/preview.gif" width="100%" alt="A month of spending becomes one number, 1,967 rupees safe to spend today. Then someone tells Claude to add lunch and the metro, and the number and the app update."></a>
 
-## Why
+## Your month, in one number
 
-A monthly budget doesn't help when you're standing in a shop. SafeSpend turns it into one number:
+You have a budget for the month. But nobody tells you what you can spend *right now*. SafeSpend does:
 
 ```
 safe to spend today = (budget − spent before today) ÷ days left − spent today
 ```
 
-Spend less today and tomorrow's number goes up. Spend more and it goes down.
+Hold back today and tomorrow's number goes up. Overspend and it goes down. No spreadsheets, no guilt, no maths in the shop.
 
-Most people stop using expense apps because typing in every coffee gets old. So SafeSpend is also an
-[MCP](https://modelcontextprotocol.io) server, and you can just say it to Claude.
+**And there's not a single form to fill in.** SafeSpend is built for the way people use AI now: it is a full
+[MCP](https://modelcontextprotocol.io) server, so you tell Claude what you spent and it's logged. Your number moves, and
+your phone shows it too.
+
+- **One number** that already accounts for everything you spent this month
+- **12 tools, one conversation:** budgets, bills, categories and every expense
+- **Yours alone:** no bank login, no ads, no trackers, and no way to move your money
 
 ## Use it with Claude
 
