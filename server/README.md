@@ -8,8 +8,8 @@ Implements the full REST API described in [docs/02-BACKEND-DESIGN.md](../docs/02
 ```bash
 cd server
 npm install
-cp .env.example .env          # set JWT_SECRET to a long random string
-npm run db:push               # create/update the SQLite dev database
+cp .env.example .env          # set DATABASE_URL, DIRECT_URL and a long random JWT_SECRET
+npm run db:push               # create or update the PostgreSQL tables
 npm run dev                   # http://localhost:4000
 ```
 

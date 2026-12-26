@@ -49,7 +49,8 @@ All limits are in `server/src/middleware/limits.ts`. A blocked request gets `429
 
 The web app's `404.html` is a copy of `index.html`, so direct links work on Render even without a rewrite rule.
 
-- **Supabase:** `prisma db push` creates tables without row-level security. Turn the Data API off, or enable
-  RLS on every table, or anyone with the public key can read them.
+- **Supabase:** `prisma db push` creates tables without row-level security, and anyone with the project's public key can
+  read those. On the live database it is on for every table, and the `anon` and `authenticated` roles have no rights,
+  on later tables either. Do the same on any new Supabase project, or turn its Data API off.
 - **Render, API:** `NODE_ENV=production`, a long random `JWT_SECRET`, and `CORS_ORIGIN` and `APP_URL` set to the web address.
 - **Render, web:** headers in `render.yaml` apply only to a Blueprint. Otherwise add them under Settings > Headers.
