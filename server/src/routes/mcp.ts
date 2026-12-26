@@ -304,7 +304,7 @@ function buildServer(userId: string) {
 
 export const mcpRouter = Router()
 
-mcpRouter.post('/', rateLimit(300, 60_000), requireMcpAuth, async (req, res) => {
+mcpRouter.post('/', requireMcpAuth, rateLimit(120, 60_000, (req) => req.userId), async (req, res) => {
   const server = buildServer(req.userId)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => {

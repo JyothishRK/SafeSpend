@@ -20,6 +20,12 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     })
     return
   }
+  // Body parsers report a bad request (malformed JSON, too large) with a 4xx status of their own.
+  const status = (err as { status?: unknown } | null)?.status
+  if (typeof status === 'number' && status >= 400 && status < 500) {
+    res.status(status).json({ error: { code: 'VALIDATION_ERROR', message: 'The request could not be read' } })
+    return
+  }
   if (!env.isProd) console.error(err)
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong' } })
 }

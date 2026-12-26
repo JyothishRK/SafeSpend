@@ -3,14 +3,14 @@
  *
  * No client secrets and no client table. Registration (RFC 7591) hands every client the same
  * public id, because what protects a sign-in is the redirect allowlist below plus PKCE.
- * Refresh tokens share the refresh_token table, hashed under a prefix, so a connector token
+ * Refresh tokens share the refresh_token table, their hash stored under a prefix, so a connector token
  * can never be traded for an app session at /api/v1/auth/refresh, or the reverse.
  */
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import express, { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { verifyPassword } from '../lib/password.js'
+import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
 import { rateLimit } from '../middleware/rateLimit.js'
@@ -27,7 +27,10 @@ const HOSTED_CALLBACKS = [
   'https://claude.com/api/mcp/auth_callback',
 ]
 
-const refreshHash = (token: string) => sha256(`mcp:${token}`)
+/** The app looks up bare sha256 hex, which can never equal a value that starts with "mcp:". */
+const refreshHash = (token: string) => `mcp:${sha256(token)}`
+/** Checked when the email is unknown, so that the answer takes as long as for a known one. */
+const DUMMY_HASH = hashPassword(randomBytes(16).toString('hex'))
 
 function isLoopback(uri: string): boolean {
   // Native clients such as Claude Code listen on a random local port (RFC 8252 §7.3).
@@ -150,7 +153,13 @@ oauthRouter.get('/oauth/authorize', (req, res) => {
 
 const form = express.urlencoded({ extended: false, limit: '20kb' })
 
-oauthRouter.post('/oauth/authorize', form, rateLimit(10, 60_000), async (req, res) => {
+/** Guessing is limited for each account, whatever address it comes from. */
+const accountLimiter = rateLimit(5, 60_000, (req) => {
+  const email = (req.body as { email?: unknown } | undefined)?.email
+  return typeof email === 'string' ? email.trim().toLowerCase().slice(0, 320) : ''
+})
+
+oauthRouter.post('/oauth/authorize', form, rateLimit(60, 60_000), accountLimiter, async (req, res) => {
   const p = checkAuthorize(req.body, res)
   if (!p) return
   const { action, email, password } = req.body as Record<string, unknown>
@@ -162,7 +171,11 @@ oauthRouter.post('/oauth/authorize', form, rateLimit(10, 60_000), async (req, re
     typeof email === 'string'
       ? await prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } })
       : null
-  if (!user || typeof password !== 'string' || password.length > 200 || !verifyPassword(password, user.passwordHash)) {
+  const matches =
+    typeof password === 'string' &&
+    password.length <= 200 &&
+    verifyPassword(password, user?.passwordHash ?? DUMMY_HASH)
+  if (!user || !matches) {
     sendPage(res, 401, signInForm(p, 'Incorrect email or password', typeof email === 'string' ? email : ''))
     return
   }
@@ -177,7 +190,7 @@ oauthRouter.post('/oauth/authorize', form, rateLimit(10, 60_000), async (req, re
 })
 
 // ---------- Tokens ----------
-async function newRefreshToken(userId: string, familyId: string) {
+function newRefreshToken(userId: string, familyId: string) {
   const { token } = newOpaqueToken()
   return {
     token,
@@ -201,7 +214,7 @@ function sendTokens(res: Response, userId: string, refreshToken: string) {
   })
 }
 
-oauthRouter.post('/oauth/token', form, rateLimit(60, 60_000), async (req, res) => {
+oauthRouter.post('/oauth/token', form, rateLimit(300, 60_000), async (req, res) => {
   const body = (req.body ?? {}) as Record<string, unknown>
   const text = (key: string) => (typeof body[key] === 'string' ? (body[key] as string) : undefined)
   if (text('client_id') !== CLIENT_ID) return oauthError(res, 401, 'invalid_client', 'Unknown client')
@@ -224,10 +237,12 @@ async function exchangeCode(req: Request, res: Response, text: (key: string) => 
   ) {
     return oauthError(res, 400, 'invalid_grant', 'This code is invalid or has expired')
   }
-  const { token, row } = await newRefreshToken(grant.userId, crypto.randomUUID())
+  const familyId = crypto.randomUUID()
+  const { token, row } = newRefreshToken(grant.userId, familyId)
   await prisma.refreshToken.create({ data: row })
+  // The session has the family's id, so that removing it in the app also signs the connector out.
   await prisma.session.create({
-    data: { userId: grant.userId, deviceName: 'Claude connector', userAgent: req.headers['user-agent']?.slice(0, 255) },
+    data: { id: familyId, userId: grant.userId, deviceName: 'Claude connector', userAgent: req.headers['user-agent']?.slice(0, 255) },
   })
   sendTokens(res, grant.userId, token)
 }
@@ -239,17 +254,19 @@ async function rotate(res: Response, presented: string | undefined) {
   const old = await prisma.refreshToken.findUnique({ where: { tokenHash: refreshHash(presented) } })
   if (!old || old.expiresAt < new Date()) return invalid()
 
-  const next = await newRefreshToken(old.userId, old.familyId)
+  const next = newRefreshToken(old.userId, old.familyId)
   if (!old.revokedAt) {
-    // Conditional update, so that of two requests at once only one rotates the row.
-    const won = await prisma.refreshToken.updateMany({
-      where: { id: old.id, revokedAt: null },
-      data: { revokedAt: new Date(), replacedBy: next.row.tokenHash },
+    // Of two requests at once only one rotates the row. The other waits on its lock and then sees the
+    // new token. Both writes commit together, so a restart cannot leave the family without one.
+    const won = await prisma.$transaction(async (tx) => {
+      const { count } = await tx.refreshToken.updateMany({
+        where: { id: old.id, revokedAt: null },
+        data: { revokedAt: new Date(), replacedBy: next.row.tokenHash },
+      })
+      if (count === 1) await tx.refreshToken.create({ data: next.row })
+      return count === 1
     })
-    if (won.count === 1) {
-      await prisma.refreshToken.create({ data: next.row })
-      return sendTokens(res, old.userId, next.token)
-    }
+    if (won) return sendTokens(res, old.userId, next.token)
   } else if (!old.replacedBy || Date.now() - old.revokedAt.getTime() >= ROTATION_GRACE_MS) {
     await prisma.refreshToken.updateMany({
       where: { userId: old.userId, familyId: old.familyId, revokedAt: null },

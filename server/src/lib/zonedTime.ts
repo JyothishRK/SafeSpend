@@ -1,5 +1,7 @@
 /** Calendar-day helpers for a named time zone. The server itself may run in UTC. */
 
+/** Callers name the zone in any spelling, so the cache is capped. */
+const MAX_CACHED = 200
 const formatters = new Map<string, Intl.DateTimeFormat>()
 function formatter(timeZone: string) {
   let f = formatters.get(timeZone)
@@ -14,6 +16,7 @@ function formatter(timeZone: string) {
       minute: '2-digit',
       second: '2-digit',
     })
+    if (formatters.size >= MAX_CACHED) formatters.clear()
     formatters.set(timeZone, f)
   }
   return f

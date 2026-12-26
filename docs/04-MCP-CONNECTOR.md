@@ -30,7 +30,8 @@ OAuth 2.1 authorization code with PKCE (S256), public clients only.
 - Registration is stateless. Only Claude's callback URLs and loopback `/callback` are accepted.
 - Codes last 5 minutes, work once and are held in memory. **Move them to a shared store before running more than one instance.**
 - Access tokens last 1 hour and carry the `/mcp` URL as audience, so they do not open `/api/v1`, and app tokens do not open `/mcp`.
-- Refresh tokens rotate on each use, last 30 days, and are stored hashed. Reuse outside a 2-minute grace, or a password reset, signs the connector out.
+- Refresh tokens rotate on each use, last 30 days, and are stored hashed. Reuse outside a 2-minute grace, or a password reset, signs the connector out. So does removing its session (`DELETE /api/v1/me/sessions/:id`).
+- Password attempts are limited to 5 a minute for each account.
 
 ## Configuration
 

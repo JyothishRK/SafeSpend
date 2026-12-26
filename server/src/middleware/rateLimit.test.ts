@@ -45,6 +45,13 @@ describe('rateLimit', () => {
     expect(() => limiter(fakeReq('2.2.2.2', '/a'), res, next as NextFunction)).not.toThrow()
   })
 
+  it('does not give another spelling of a path a fresh budget', () => {
+    const limiter = rateLimit(1, 60_000)
+    const next = vi.fn()
+    limiter(fakeReq('1.1.1.1', '/login'), res, next as NextFunction)
+    expect(() => limiter(fakeReq('1.1.1.1', '/LogIn/'), res, next as NextFunction)).toThrow()
+  })
+
   it('resets after the window elapses', () => {
     const limiter = rateLimit(1, 60_000)
     const next = vi.fn()

@@ -68,6 +68,11 @@ meRouter.delete('/sessions/:id', async (req, res) => {
     where: { id: req.params.id, userId: req.userId },
     data: { revokedAt: new Date() },
   })
+  // A Claude connector session shares its id with its token family: removing it signs Claude out.
+  await prisma.refreshToken.updateMany({
+    where: { familyId: req.params.id, userId: req.userId, revokedAt: null },
+    data: { revokedAt: new Date() },
+  })
   res.status(204).end()
 })
 

@@ -86,6 +86,7 @@ assert.equal((await fetch(`${BASE}/api/v1/expenses`, { headers: { authorization:
 assert.equal((await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, me.app)).status, 401)
 assert.equal((await json('/api/v1/auth/refresh', { refreshToken: mine.refresh_token })).status, 401)
 assert.equal((await formPost(as.token_endpoint, { grant_type: 'refresh_token', client_id, refresh_token: me.appRefresh })).status, 400)
+assert.equal((await json('/api/v1/auth/refresh', { refreshToken: `mcp:${mine.refresh_token}` })).status, 401)
 step('app and connector tokens do not work in each other’s place')
 
 async function connect(token) {
@@ -142,4 +143,19 @@ assert.equal((await formPost(as.revocation_endpoint, { token: next.refresh_token
 assert.equal((await (await refresh(next.refresh_token)).json()).error, 'invalid_grant')
 assert.equal((await (await refresh(mine.refresh_token)).json()).error, 'invalid_grant', 'signed out for good')
 step('rotates refresh tokens and signs out')
+
+const racer = await signIn(other)
+const race = await Promise.all(Array.from({ length: 6 }, () => refresh(racer.refresh_token)))
+assert.ok(race.every((r) => r.status === 200), 'refreshes at once all succeed')
+const sessionsUrl = `${BASE}/api/v1/me/sessions`, asOther = { authorization: `Bearer ${other.app}` }
+for (const s of (await (await fetch(sessionsUrl, { headers: asOther })).json()).data.sessions) await fetch(`${sessionsUrl}/${s.id}`, { method: 'DELETE', headers: asOther })
+assert.equal((await refresh((await race[0].json()).refresh_token)).status, 400)
+step('survives refreshes at once, and removing the session signs Claude out')
+
+const victim = await register()
+const guess = (path) => formPost(BASE + path, { ...params(pkce().challenge), action: 'allow', email: victim.email, password: 'guess' })
+for (let i = 0; i < 5; i++) assert.equal((await guess('/oauth/authorize')).status, 401)
+assert.equal((await guess('/OAuth/Authorize/')).status, 429)
+assert.equal((await fetch(as.token_endpoint, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{' })).status, 400)
+step('limits password guesses in any spelling, and answers bad JSON with 400')
 console.log(`\n${passed} steps passed`)
