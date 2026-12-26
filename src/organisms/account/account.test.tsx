@@ -63,6 +63,7 @@ describe('account sheets', () => {
   it.each([
     ['Mozilla/5.0 (iPhone; CPU iPhone OS 26_4 like Mac OS X) AppleWebKit/605 Version/26 Safari/604', 'Safari on iPhone'],
     ['Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537 Edg/140', 'Edge on Windows'],
-    ['', 'Unknown device'],
+    ['', 'Earlier sign-in'],
+    ['node', 'Unknown device'],
   ])('names a device from %s', (userAgent, label) => expect(sessionLabel({ userAgent })).toBe(label))
 })

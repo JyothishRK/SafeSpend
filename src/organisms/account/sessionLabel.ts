@@ -1,6 +1,7 @@
 /** "Chrome on Android" from a user agent, for telling sign-ins apart. Order matters: Edge also says Chrome. */
 export function sessionLabel({ deviceName, userAgent }: { deviceName?: string | null; userAgent?: string | null }): string {
   if (deviceName === 'Claude connector') return 'Claude'
+  if (!deviceName && !userAgent) return 'Earlier sign-in'
   const ua = userAgent ?? ''
   const pick = (list: [RegExp, string][]) => list.find(([pattern]) => pattern.test(ua))?.[1]
   const browser = pick([
