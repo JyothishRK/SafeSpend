@@ -12,12 +12,14 @@ import { MCP_URL, RESOURCE_METADATA_URL } from './oauth.js'
 
 async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
+  let token: ReturnType<typeof verifyMcpToken> | null = null
   try {
-    if (!header?.startsWith('Bearer ')) throw new Error('missing')
-    const { sub, sid } = verifyMcpToken(header.slice(7), MCP_URL)
-    if (sid && !(await isSessionLive(sid))) throw new Error('signed out')
-    req.userId = sub
+    if (header?.startsWith('Bearer ')) token = verifyMcpToken(header.slice(7), MCP_URL)
   } catch {
+    // Expired or not ours.
+  }
+  // Outside the try: a database that is down is a server error, not a reason to sign in again.
+  if (!token || (token.sid && !(await isSessionLive(token.sid)))) {
     res
       .status(401)
       .set(
@@ -27,6 +29,7 @@ async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
       .json({ error: { code: 'UNAUTHORIZED', message: 'Sign in to SafeSpend first' } })
     return
   }
+  req.userId = token.sub
   next()
 }
 

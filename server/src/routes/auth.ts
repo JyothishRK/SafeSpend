@@ -29,18 +29,21 @@ const credentials = {
 export const registerSchema = z.object(credentials)
 const loginSchema = z.object({ email: credentials.email, password: z.string().min(1).max(200) })
 
+/** Guest entries were never limited in length. One long note must not stop someone from opening an account. */
+const cut = (max: number) => z.string().transform((s) => s.slice(0, max))
+
 const snapshotSchema = z.object({
   expenses: boundedArray(
     z.object({
       id: z.string().uuid(),
       amount: amountMinor,
-      title: z.string().min(1).max(120),
-      note: z.string().max(500).optional(),
+      title: cut(120).pipe(z.string().min(1)),
+      note: cut(500).optional(),
       categoryId: idText,
       occurredAt: z.string().datetime(),
       paymentMethod: styleText,
-      merchant: z.string().max(120).optional(),
-      location: z.string().max(120).optional(),
+      merchant: cut(120).optional(),
+      location: cut(120).optional(),
       isRecurring: z.boolean(),
       recurringRuleId: idText.optional(),
       createdAt: z.string().datetime(),
@@ -51,7 +54,7 @@ const snapshotSchema = z.object({
   categories: boundedArray(
     z.object({
       id: idText,
-      name: z.string().min(1).max(60),
+      name: cut(60).pipe(z.string().min(1)),
       icon: styleText,
       color: styleText,
       isDefault: z.boolean(),
@@ -67,11 +70,11 @@ const snapshotSchema = z.object({
       z.object({
         id: z.string().uuid(),
         amount: amountMinor,
-        title: z.string().min(1).max(120),
-        note: z.string().max(500).optional(),
+        title: cut(120).pipe(z.string().min(1)),
+        note: cut(500).optional(),
         categoryId: idText,
         paymentMethod: styleText,
-        merchant: z.string().max(120).optional(),
+        merchant: cut(120).optional(),
         frequency: z.enum(['daily', 'weekly', 'monthly']),
         interval: z.number().int().min(1).max(12),
         dayOfWeek: z.number().int().min(0).max(6).optional(),

@@ -152,6 +152,8 @@ assert.deepEqual([edited.expense.title, edited.expense.category, edited.expense.
 assert.equal((await call('update_expense', { id: second.expense.id, note: '' })).expense.note, undefined)
 assert.match((await call('update_expense', { id: second.expense.id })).error, /Nothing to change/)
 assert.equal((await call('list_expenses', { search: 'masala' })).expenses.length, 1)
+const [part, whole] = [await call('list_expenses', { limit: 1 }), await call('list_expenses')]
+assert.ok(part.has_more && part.expenses.length === 1 && part.total === whole.total && part.count === whole.expenses.length)
 assert.equal((await call('list_expenses', { category: 'Bills' })).expenses.length, 0)
 const summary = await call('get_spending_summary')
 assert.equal(summary.total, 249.5)

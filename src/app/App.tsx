@@ -14,6 +14,12 @@ import { router } from './routes'
 /** Marks a carried amount that the server has not been asked about yet. */
 const PROVISIONAL = ''
 
+function latestBefore(month: string) {
+  const { budgets } = useDataStore.getState()
+  const latest = Object.keys(budgets).filter((m) => m < month).sort().at(-1)
+  return latest && budgets[latest].amount
+}
+
 /**
  * New month with no budget yet → carry forward the most recent amount. For an account it only shows
  * on this device until the first sync: the month may already have a budget, set on another device or
@@ -23,18 +29,17 @@ function carryBudgetForward() {
   const { budgets, setBudget } = useDataStore.getState()
   const current = monthKey(new Date())
   if (budgets[current]) return
-  const latest = Object.keys(budgets).filter((m) => m < current).sort().at(-1)
-  if (!latest) return
-  const { amount } = budgets[latest]
+  const amount = latestBefore(current)
+  if (!amount) return
   if (useAuthStore.getState().mode === 'guest') setBudget(current, amount)
   else useDataStore.setState({ budgets: { ...budgets, [current]: { month: current, amount, updatedAt: PROVISIONAL } } })
 }
 
-/** After a sync that brought no budget for the month, the carried amount is saved for good. */
+/** After a sync that brought no budget for the month, the latest amount, which that sync may have changed, is saved. */
 function confirmCarriedBudget() {
   const { budgets, lastSyncAt, setBudget } = useDataStore.getState()
   const budget = budgets[monthKey(new Date())]
-  if (lastSyncAt && budget?.updatedAt === PROVISIONAL) setBudget(budget.month, budget.amount)
+  if (lastSyncAt && budget?.updatedAt === PROVISIONAL) setBudget(budget.month, latestBefore(budget.month) || budget.amount)
 }
 
 export default function App() {

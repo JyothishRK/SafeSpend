@@ -72,3 +72,33 @@ export async function unsubscribeFromPush(): Promise<UnsubscribeResult> {
     return { ok: false, reason: 'local-only' }
   }
 }
+
+const PAUSED_KEY = 'safespend-push-paused'
+
+/**
+ * On logout this browser stops receiving. The account keeps its settings, because its alerts may go to
+ * another device. The server drops an address once the push service says that it is gone.
+ */
+export async function pausePush(userId: string | undefined) {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
+    if (!sub) return
+    await sub.unsubscribe()
+    if (userId) localStorage.setItem(PAUSED_KEY, userId)
+  } catch {
+    // Nothing to stop in this browser.
+  }
+}
+
+/** When the same account logs in again, a browser that logout had silenced gets its alerts back. */
+export async function resumePush(userId: string) {
+  try {
+    const paused = localStorage.getItem(PAUSED_KEY)
+    localStorage.removeItem(PAUSED_KEY)
+    if (paused !== userId || !useSettingsStore.getState().notifications.enabled) return
+    if (Notification.permission === 'granted') await subscribeToPush()
+  } catch {
+    // The switch in Profile still works.
+  }
+}

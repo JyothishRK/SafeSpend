@@ -22,6 +22,12 @@ const email = `sec-${randomUUID()}@test.local`
 const a = (await call('POST', '/auth/register', { name: 'Test User', email, password })).data
 const login = async (pw = password) => (await call('POST', '/auth/login', { email, password: pw })).data
 
+// A guest's long note is cut, not a reason to refuse the account
+const now = new Date().toISOString()
+const long = { id: crypto.randomUUID(), amount: 500, title: 't'.repeat(300), note: 'n'.repeat(900), categoryId: 'cat-food', occurredAt: now, paymentMethod: 'upi', isRecurring: false, createdAt: now, updatedAt: now }
+const guest = await call('POST', '/auth/guest/upgrade', { name: 'Guest User', email: `g${Date.now()}@test.local`, password, snapshot: { expenses: [long], categories: [], budgets: [] } })
+assert.equal(guest.status, 201)
+
 // A small request must not turn into a huge amount of work or a huge answer
 const zeros = `[${'0,'.repeat(900_000)}0]`
 for (const [path, body, token] of [

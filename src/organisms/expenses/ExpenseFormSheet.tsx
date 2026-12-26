@@ -361,7 +361,7 @@ export function ExpenseFormSheet() {
               <Label htmlFor="title" className={ROW_LABEL}>
                 Title
               </Label>
-              <Input id="title" placeholder="e.g. Lunch from McD" className={FIELD} {...form.register('title')} />
+              <Input id="title" maxLength={120} placeholder="e.g. Lunch from McD" className={FIELD} {...form.register('title')} />
             </div>
             {err.title && <p className={ERROR}>{err.title.message}</p>}
             {suggestions.length > 0 && (
@@ -477,6 +477,7 @@ export function ExpenseFormSheet() {
                   </Label>
                   <Textarea
                     id="note"
+                    maxLength={500}
                     placeholder="Anything worth remembering?"
                     className="mt-1 min-h-14 rounded-none border-0 bg-transparent px-0 py-1 focus-visible:ring-0"
                     {...form.register('note')}
@@ -487,13 +488,13 @@ export function ExpenseFormSheet() {
                   <Label htmlFor="merchant" className={ROW_LABEL}>
                     Merchant
                   </Label>
-                  <Input id="merchant" placeholder="Optional" className={FIELD} {...form.register('merchant')} />
+                  <Input id="merchant" maxLength={120} placeholder="Optional" className={FIELD} {...form.register('merchant')} />
                 </div>
                 <div className={ROW}>
                   <Label htmlFor="location" className={ROW_LABEL}>
                     Location
                   </Label>
-                  <Input id="location" placeholder="Optional" className={FIELD} {...form.register('location')} />
+                  <Input id="location" maxLength={120} placeholder="Optional" className={FIELD} {...form.register('location')} />
                 </div>
 
                 <div className={TOGGLE_ROW}>

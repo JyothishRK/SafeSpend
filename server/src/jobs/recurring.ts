@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { RecurringRule } from '@prisma/client'
 import cron from 'node-cron'
 import { advanceNextRun } from '../lib/recurring.js'
+import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { prisma } from '../lib/prisma.js'
 import { runSafely } from './run.js'
 
@@ -46,12 +47,20 @@ export async function processRecurringRules(): Promise<number> {
   return created
 }
 
-/** Records one occurrence and moves the rule on. A rule without a category is paused. */
+/** Records one occurrence and moves the rule on. A rule whose category is gone goes to "Others", or is paused without one. */
 async function runRule(rule: RecurringRule): Promise<boolean> {
   const cat = await prisma.category.findUnique({
     where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
   })
   if (!cat || cat.deletedAt) {
+    // Deleting a category did not always move its rules along with its expenses.
+    const others = await prisma.category.findUnique({
+      where: { userId_id: { userId: rule.userId, id: FALLBACK_CATEGORY_ID } },
+    })
+    if (others && !others.deletedAt && rule.categoryId !== FALLBACK_CATEGORY_ID) {
+      await prisma.recurringRule.update({ where: { id: rule.id }, data: { categoryId: FALLBACK_CATEGORY_ID } })
+      return runRule({ ...rule, categoryId: FALLBACK_CATEGORY_ID })
+    }
     await prisma.recurringRule.update({ where: { id: rule.id }, data: { active: false } })
     return false
   }

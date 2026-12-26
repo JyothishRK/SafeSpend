@@ -147,18 +147,20 @@ export function buildServer(userId: string) {
         if (from > to) throw invalid('"from" must not be after "to"')
         const { category, names } = await findCategory(userId, input.category)
         const contains = input.search && { contains: input.search, mode: 'insensitive' as const }
-        const [rows, currency] = await Promise.all([
+        const where = {
+          userId,
+          deletedAt: null,
+          occurredAt: inDays(from, to, input.time_zone),
+          ...(input.category && { categoryId: category.id }),
+          ...(contains && { OR: [{ title: contains }, { note: contains }] }),
+        }
+        const [rows, all, currency] = await Promise.all([
           prisma.expense.findMany({
-            where: {
-              userId,
-              deletedAt: null,
-              occurredAt: inDays(from, to, input.time_zone),
-              ...(input.category && { categoryId: category.id }),
-              ...(contains && { OR: [{ title: contains }, { note: contains }] }),
-            },
+            where,
             orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
             take: input.limit + 1,
           }),
+          prisma.expense.aggregate({ where, _sum: { amount: true }, _count: { _all: true } }),
           currencyOf(userId),
         ])
         const shown = rows.slice(0, input.limit)
@@ -166,7 +168,8 @@ export function buildServer(userId: string) {
           from,
           to,
           currency,
-          total: major(shown.reduce((s, e) => s + e.amount, 0)),
+          total: major(all._sum.amount ?? 0),
+          count: all._count._all,
           expenses: shown.map((e) => view(e, names, input.time_zone)),
           has_more: rows.length > input.limit,
         }
@@ -357,6 +360,7 @@ export function buildServer(userId: string) {
           return { saved: false, message: 'The same recurring expense already exists.', recurring: ruleView(twin, names, zone) }
         }
         countWrite(userId)
+        const nextRunAt = zonedInstant(input.first_date, zone, 9)
         const rule = await prisma.recurringRule.create({
           data: {
             userId,
@@ -367,9 +371,10 @@ export function buildServer(userId: string) {
             paymentMethod: input.payment_method,
             frequency: input.frequency,
             interval: input.every,
-            dayOfWeek: input.frequency === 'weekly' ? new Date(`${input.first_date}T00:00:00Z`).getUTCDay() : null,
-            dayOfMonth: input.frequency === 'monthly' ? Number(input.first_date.slice(8)) : null,
-            nextRunAt: zonedInstant(input.first_date, zone, 9),
+            // The server's day, by which the hourly job counts on. East of UTC+9 it is the day before.
+            dayOfWeek: input.frequency === 'weekly' ? nextRunAt.getDay() : null,
+            dayOfMonth: input.frequency === 'monthly' ? nextRunAt.getDate() : null,
+            nextRunAt,
           },
         })
         return { saved: true, currency: await currencyOf(userId), recurring: ruleView(rule, names, zone) }

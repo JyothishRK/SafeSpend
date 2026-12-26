@@ -80,7 +80,7 @@ export function parseExpenseCsv(
   const rows = records.slice(1).map(({ cells: rec, line }): ImportRow => {
     const cell = (key: string) => (rec[idx.get(key) ?? -1] ?? '').trim()
     const date = cell('date')
-    const title = cell('title')
+    const title = cell('title').slice(0, 120)
     const amountRaw = cell('amount')
     const errors: string[] = []
 
@@ -120,7 +120,7 @@ export function parseExpenseCsv(
         title,
         categoryId,
         occurredAt,
-        note: cell('note') || undefined,
+        note: cell('note').slice(0, 500) || undefined,
         paymentMethod,
         merchant: cell('merchant') || undefined,
         location: cell('location') || undefined,

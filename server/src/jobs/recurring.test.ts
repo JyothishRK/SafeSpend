@@ -14,7 +14,7 @@ vi.mock('../lib/prisma.js', () => ({
           .map((r) => ({ ...r })),
       update: async ({ where, data }: { where: { id: string }; data: Partial<Rule> }) => Object.assign(db.rules.find((r) => r.id === where.id)!, data),
     },
-    category: { findUnique: async ({ where }: { where: { userId_id: { id: string } } }) => (where.userId_id.id === 'gone' ? null : { deletedAt: null }) },
+    category: { findUnique: async ({ where }: { where: { userId_id: { userId: string; id: string } } }) => (where.userId_id.id === 'gone' || where.userId_id.userId === 'other' ? null : { deletedAt: null }) },
     expense: {
       create: async ({ data }: { data: { recurringRuleId: string } }) => {
         if (data.recurringRuleId === db.broken) throw new Error('no')
@@ -37,6 +37,11 @@ describe('processRecurringRules', () => {
     await processRecurringRules()
     await processRecurringRules()
     expect(db.created).toEqual(['mine'])
+  })
+  it('moves a rule whose category was deleted to Others', async () => {
+    db.rules = [rule('orphan', { categoryId: 'gone' })]
+    expect(await processRecurringRules()).toBe(1)
+    expect(db.rules[0]).toMatchObject({ active: true, categoryId: 'cat-others' })
   })
   it('skips what was missed long ago', async () => {
     db.rules = [rule('old', { frequency: 'weekly', nextRunAt: hoursAgo(24 * 365) })]
