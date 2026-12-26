@@ -123,13 +123,11 @@ npm run test:e2e:mcp               # needs the API running on an empty test data
 
 ## Documentation
 
-| | |
-| --- | --- |
-| [Product plan](docs/01-PRODUCT-PLAN.md) | Screens, flows and accessibility |
-| [Backend design](docs/02-BACKEND-DESIGN.md) | Schema, endpoints and the sync protocol |
-| [Frontend architecture](docs/03-FRONTEND-ARCHITECTURE.md) | Structure, design system and offline engine |
-| [Claude connector](docs/04-MCP-CONNECTOR.md) | Tools, sign-in and configuration |
-| [Security](docs/05-SECURITY.md) | Rate limits, sessions and data protection |
+- **[Product plan](docs/01-PRODUCT-PLAN.md)**: screens, flows and accessibility
+- **[Backend design](docs/02-BACKEND-DESIGN.md)**: schema, endpoints and the sync protocol
+- **[Frontend architecture](docs/03-FRONTEND-ARCHITECTURE.md)**: structure, design system and offline engine
+- **[Claude connector](docs/04-MCP-CONNECTOR.md)**: tools, sign-in and configuration
+- **[Security](docs/05-SECURITY.md)**: rate limits, sessions and data protection
 
 Found a bug or have an idea? [Open an issue](https://github.com/JyothishRK/SafeSpend/issues). To change code, see
 [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, see [SECURITY.md](SECURITY.md).
