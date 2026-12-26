@@ -10,10 +10,12 @@ import { createHash } from 'node:crypto'
 import express, { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
+import { boundedArray } from '../lib/bounded.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
 import { checkLogin } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
+import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
 import * as limits from '../middleware/limits.js'
 import { createUser, registerSchema } from './auth.js'
@@ -87,7 +89,7 @@ oauthRouter.get('/.well-known/oauth-authorization-server', (_req, res) => {
 
 // ---------- Registration ----------
 const registration = z.object({
-  redirect_uris: z.array(z.string().max(500)).min(1).max(10),
+  redirect_uris: boundedArray(z.string().max(500), 10).refine((uris) => uris.length > 0),
   client_name: z.string().max(200).optional(),
 })
 
@@ -229,10 +231,10 @@ function newRefreshToken(userId: string, familyId: string) {
   }
 }
 
-function sendTokens(res: Response, userId: string, refreshToken: string) {
+function sendTokens(res: Response, userId: string, familyId: string, refreshToken: string) {
   noStore(res)
   res.json({
-    access_token: signMcpToken(userId, MCP_URL, ACCESS_TTL_S),
+    access_token: signMcpToken(userId, familyId, MCP_URL, ACCESS_TTL_S),
     token_type: 'Bearer',
     expires_in: ACCESS_TTL_S,
     refresh_token: refreshToken,
@@ -270,7 +272,7 @@ async function exchangeCode(req: Request, res: Response, text: (key: string) => 
   await prisma.session.create({
     data: { id: familyId, userId: grant.userId, deviceName: 'Claude connector', userAgent: req.headers['user-agent']?.slice(0, 255) },
   })
-  sendTokens(res, grant.userId, token)
+  sendTokens(res, grant.userId, familyId, token)
 }
 
 /** Same rotation rules as /api/v1/auth/refresh: single use, a short grace, reuse kills the family. */
@@ -292,19 +294,20 @@ async function rotate(res: Response, presented: string | undefined) {
       if (count === 1) await tx.refreshToken.create({ data: next.row })
       return count === 1
     })
-    if (won) return sendTokens(res, old.userId, next.token)
+    if (won) return sendTokens(res, old.userId, old.familyId, next.token)
   } else if (!old.replacedBy || Date.now() - old.revokedAt.getTime() >= ROTATION_GRACE_MS) {
     await prisma.refreshToken.updateMany({
       where: { userId: old.userId, familyId: old.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     })
+    forgetSessions()
     return invalid()
   }
   // Inside the grace: a client that lost the answer may retry, unless the family was signed out.
   const live = await prisma.refreshToken.count({ where: { familyId: old.familyId, revokedAt: null } })
   if (!live) return invalid()
   await prisma.refreshToken.create({ data: next.row })
-  sendTokens(res, old.userId, next.token)
+  sendTokens(res, old.userId, old.familyId, next.token)
 }
 
 // RFC 7009: always 200, so that a caller learns nothing about a token.
@@ -317,6 +320,7 @@ oauthRouter.post('/oauth/revoke', limits.oauthMachine, form, async (req, res) =>
         where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       })
+      forgetSessions()
     }
   }
   res.status(200).end()

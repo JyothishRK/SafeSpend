@@ -1,6 +1,7 @@
 import { CalendarCheck2, CloudOff, Sparkles } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { Button } from '@/atoms/button'
+import { startAsGuest } from '@/shared/services/sync/identity'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 
 const points = [
@@ -11,7 +12,6 @@ const points = [
 
 export default function WelcomePage() {
   const mode = useAuthStore((s) => s.mode)
-  const continueAsGuest = useAuthStore((s) => s.continueAsGuest)
   const navigate = useNavigate()
 
   if (mode !== 'anonymous') return <Navigate to="/" replace />
@@ -45,8 +45,12 @@ export default function WelcomePage() {
           size="lg"
           className="h-12 w-full"
           onClick={() => {
-            continueAsGuest()
-            navigate('/setup')
+            const started = startAsGuest((n) =>
+              window.confirm(
+                `${n} ${n === 1 ? 'change' : 'changes'} from the last account on this device were not saved online yet. Continue as a guest and delete them?`,
+              ),
+            )
+            if (started) navigate('/setup')
           }}
         >
           Continue as guest

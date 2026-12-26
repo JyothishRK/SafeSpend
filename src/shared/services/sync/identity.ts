@@ -11,6 +11,23 @@ import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 
 /**
+ * Start as a guest on a device where an account was signed in before: that ledger is not the guest's to
+ * see, so it goes. Entries the account had not saved yet would be lost, so `confirmLoss` is asked first.
+ * Returns false when it said no.
+ */
+export function startAsGuest(confirmLoss: (unsaved: number) => boolean): boolean {
+  const { lastUserId, clearLastUserId, continueAsGuest } = useAuthStore.getState()
+  if (lastUserId) {
+    const unsaved = useDataStore.getState().outbox.length
+    if (unsaved > 0 && !confirmLoss(unsaved)) return false
+    useDataStore.getState().resetAll()
+    clearLastUserId()
+  }
+  continueAsGuest()
+  return true
+}
+
+/**
  * Call immediately *before* `setSession`. Returns true when the local ledger
  * was wiped, so callers know a full pull is needed.
  *

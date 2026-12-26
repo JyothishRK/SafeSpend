@@ -32,6 +32,9 @@ export const env = {
   jwtSecret: required('JWT_SECRET'),
   refreshTokenTtlMs: 30 * 24 * 60 * 60 * 1000, // 30 days
   resetTokenTtlMs: 60 * 60 * 1000, // 1 hour
+  /** Mail for password resets (lib/mail.ts). */
+  resendApiKey: process.env.RESEND_API_KEY,
+  mailFrom: process.env.MAIL_FROM,
   vapidPublicKey: process.env.VAPID_PUBLIC_KEY,
   vapidPrivateKey: process.env.VAPID_PRIVATE_KEY,
   vapidSubject: process.env.VAPID_SUBJECT ?? 'mailto:admin@safespend.app',

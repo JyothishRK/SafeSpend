@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { amountMinor } from '../lib/bounded.js'
 import { monthKey, monthRange } from '../lib/budget.js'
 import { ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
@@ -31,7 +32,7 @@ budgetRouter.get('/', async (req, res) => {
 
 budgetRouter.put('/', async (req, res) => {
   const input = z
-    .object({ month: monthSchema, amount: z.number().int().positive() })
+    .object({ month: monthSchema, amount: amountMinor })
     .parse(req.body)
   const budget = await prisma.budget.upsert({
     where: { userId_month: { userId: req.userId, month: input.month } },

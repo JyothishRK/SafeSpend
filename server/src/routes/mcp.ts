@@ -4,16 +4,19 @@
  */
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { Router, type NextFunction, type Request, type Response } from 'express'
+import { isSessionLive } from '../lib/sessions.js'
 import { verifyMcpToken } from '../lib/tokens.js'
 import { buildServer } from '../mcp/server.js'
 import * as limits from '../middleware/limits.js'
 import { MCP_URL, RESOURCE_METADATA_URL } from './oauth.js'
 
-function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
+async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
   try {
     if (!header?.startsWith('Bearer ')) throw new Error('missing')
-    req.userId = verifyMcpToken(header.slice(7), MCP_URL)
+    const { sub, sid } = verifyMcpToken(header.slice(7), MCP_URL)
+    if (sid && !(await isSessionLive(sid))) throw new Error('signed out')
+    req.userId = sub
   } catch {
     res
       .status(401)

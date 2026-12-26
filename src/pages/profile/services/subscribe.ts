@@ -54,8 +54,9 @@ export type UnsubscribeResult =
 export async function unsubscribeFromPush(): Promise<UnsubscribeResult> {
   if (!('serviceWorker' in navigator)) return { ok: false, reason: 'unsupported' }
   try {
-    const reg = await navigator.serviceWorker.ready
-    const sub = await reg.pushManager.getSubscription()
+    // Not `ready`, which never settles where no worker is registered.
+    const reg = await navigator.serviceWorker.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
     await sub?.unsubscribe()
   } catch {
     return { ok: false, reason: 'unsupported' }
@@ -64,7 +65,7 @@ export async function unsubscribeFromPush(): Promise<UnsubscribeResult> {
   try {
     const prefs = useSettingsStore.getState().notifications
     if (isApiEnabled) {
-      await meApi.updateNotifications({ ...prefs, pushSubscription: undefined })
+      await meApi.updateNotifications({ ...prefs, pushSubscription: null })
     }
     return { ok: true }
   } catch {

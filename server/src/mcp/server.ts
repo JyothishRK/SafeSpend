@@ -7,6 +7,7 @@ import { env } from '../env.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
+import { assertRoom } from '../lib/quota.js'
 import { addDays, dayKey, isTimeZone, zonedInstant } from '../lib/zonedTime.js'
 import { mcpWritesPerHour } from '../middleware/limits.js'
 import { assertUniqueName, nextSortOrder } from '../routes/categories.js'
@@ -279,7 +280,10 @@ export function buildServer(userId: string) {
                 createdAt: { gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) },
               },
             })
-        if (!twin) countWrite(userId)
+        if (!twin) {
+          countWrite(userId)
+          await assertRoom(userId, 'expense')
+        }
         const saved = twin ?? (await prisma.expense.create({ data: toRow(userId, body) }))
         return {
           saved: !twin,
@@ -308,6 +312,7 @@ export function buildServer(userId: string) {
         if (existing.some((c) => c.name.toLowerCase() === name.toLowerCase())) throw invalid(`There is already a category named "${name}"`)
         if (existing.length >= 50) throw invalid('An account can have at most 50 categories')
         await assertUniqueName(userId, name)
+        await assertRoom(userId, 'category')
         countWrite(userId)
         await prisma.category.create({
           data: { userId, id: randomUUID(), name, icon, color, sortOrder: await nextSortOrder(userId) },
@@ -342,6 +347,7 @@ export function buildServer(userId: string) {
         if (input.first_date < today) throw invalid('"first_date" must be today or later')
         if (input.first_date > addDays(today, 366)) throw invalid('"first_date" must be within a year')
         const { category, names } = await findCategory(userId, input.category)
+        await assertRoom(userId, 'recurringRule')
         const active = await prisma.recurringRule.findMany({ where: { userId, deletedAt: null }, take: 101 })
         if (active.length >= 100) throw invalid('An account can have at most 100 recurring expenses')
         const twin = active.find(

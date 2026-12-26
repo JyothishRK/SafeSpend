@@ -1,5 +1,6 @@
 import webpush from 'web-push'
 import { env } from '../env.js'
+import { isPushEndpoint } from './pushSubscription.js'
 
 let configured = false
 
@@ -23,9 +24,11 @@ export async function sendPush(
   if (!configured) return false
   try {
     const sub = JSON.parse(subscriptionJson) as webpush.PushSubscription
+    if (!isPushEndpoint(sub.endpoint)) return false // saved before addresses were checked
     await webpush.sendNotification(
       sub,
       JSON.stringify({ title: payload.title, body: payload.body, url: payload.url ?? '/' }),
+      { timeout: 5000 },
     )
     return true
   } catch (err) {

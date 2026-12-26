@@ -25,6 +25,11 @@ export function createApp() {
   // Only a guest's snapshot and an offline outbox can be sizable.
   const smallBody = express.json({ limit: '100kb' })
   const largeBody = express.json({ limit: '2mb' })
+  // Private answers: no browser, proxy or service worker keeps them.
+  app.use(['/api/v1', '/mcp'], (_req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    next()
+  })
   app.use('/api/v1', limits.api)
   app.use((req, res, next) =>
     (/^\/api\/v1\/(auth\/guest\/upgrade|expenses\/batch)\/?$/i.test(req.path) ? largeBody : smallBody)(req, res, next),

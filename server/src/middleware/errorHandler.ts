@@ -3,7 +3,7 @@ import { ZodError } from 'zod'
 import { env } from '../env.js'
 import { HttpError } from '../lib/errors.js'
 
-export function errorHandler(err: unknown, _req: Request, res: Response, _next: NextFunction) {
+export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (err instanceof HttpError) {
     res.status(err.status).json({
       error: { code: err.code, message: err.message, details: err.details },
@@ -15,7 +15,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
       error: {
         code: 'VALIDATION_ERROR',
         message: err.issues[0]?.message ?? 'Invalid request',
-        details: err.issues.map((i) => ({ field: i.path.join('.'), message: i.message })),
+        details: err.issues.slice(0, 20).map((i) => ({ field: i.path.join('.'), message: i.message })),
       },
     })
     return
@@ -26,6 +26,7 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(status).json({ error: { code: 'VALIDATION_ERROR', message: 'The request could not be read' } })
     return
   }
-  if (!env.isProd) console.error(err)
+  // The message only: never the request's body, which can hold a password.
+  console.error('[error]', req.method, req.path, env.isProd && err instanceof Error ? `${err.name}: ${err.message.slice(0, 500)}` : err)
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong' } })
 }

@@ -29,4 +29,25 @@ All limits are in `server/src/middleware/limits.ts`. A blocked request gets `429
 
 - scrypt (N=2^15), run off the event loop. Unknown emails take as long to refuse as known ones.
 - App access tokens last 14 days, connector tokens 1 hour. Neither works in place of the other.
+- An access token names its sign-in (`sid`). Logging out, removing a session, or changing or resetting the
+  password ends it at once. Tokens from before this existed run out within 14 days.
 - Refresh tokens are stored hashed and rotate on use. Reuse signs the family out.
+- Deleting an account needs the password.
+- **Password reset mail** needs `RESEND_API_KEY` and `MAIL_FROM`. Without them, production answers that resets
+  are not available. The link is never logged in production.
+
+## Data
+
+- Every query is limited to the signed-in user.
+- Requests are limited to 100 KB (2 MB for guest upgrade and offline sync), arrays are measured before their
+  items are checked (`lib/bounded.ts`), and an account has row quotas (`lib/quota.ts`).
+- Push messages go only to the browsers' own push services, so a saved address cannot reach other hosts.
+- The web app has a Content Security Policy (built in `vite.config.ts`), and API answers are never cached.
+- Starting as a guest on a device clears the last account's data.
+
+## To check outside the code
+
+- **Supabase:** `prisma db push` creates tables without row-level security. Turn the Data API off, or enable
+  RLS on every table, or anyone with the public key can read them.
+- **Render, API:** `NODE_ENV=production`, a long random `JWT_SECRET`, and `CORS_ORIGIN` and `APP_URL` set to the web address.
+- **Render, web:** headers in `render.yaml` apply only to a Blueprint. Otherwise add them under Settings > Headers.

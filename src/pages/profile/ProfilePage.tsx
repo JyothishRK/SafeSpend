@@ -34,7 +34,7 @@ import { formatMoney } from '@/shared/lib/money'
 import { isApiEnabled } from '@/shared/services/api/client'
 import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
 import { getPendingCount, retryParkedOp, syncWithServer } from '@/shared/services/sync/outbox'
-import { subscribeToPush } from '@/pages/profile/services/subscribe'
+import { subscribeToPush, unsubscribeFromPush } from '@/pages/profile/services/subscribe'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore, type ExpenseInput } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
@@ -240,6 +240,8 @@ export default function ProfilePage() {
         }[result.reason]
         toast(message, 'default')
       }
+    } else if (!enabled && auth.mode === 'authenticated' && isApiEnabled) {
+      await unsubscribeFromPush()
     }
   }
 
@@ -257,6 +259,10 @@ export default function ProfilePage() {
   const logOut = async () => {
     if (isApiEnabled && navigator.onLine && getPendingCount() > 0) {
       await syncWithServer()
+    }
+    // Budget alerts must not go on for whoever uses this device next.
+    if (isApiEnabled && navigator.onLine) {
+      await Promise.race([unsubscribeFromPush(), new Promise((done) => setTimeout(done, 2000))])
     }
     void authApi.logout()
     auth.logout()

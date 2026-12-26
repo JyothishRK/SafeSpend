@@ -2,11 +2,16 @@ import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
+import { amountMinor, boundedArray, idText, styleText } from '../lib/bounded.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { checkLogin, hashPassword } from '../lib/password.js'
+import { canSendMail, sendMail } from '../lib/mail.js'
 import { prisma } from '../lib/prisma.js'
+import { QUOTAS } from '../lib/quota.js'
+import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
+import { clientIp } from '../middleware/rateLimit.js'
 import * as limits from '../middleware/limits.js'
 
 const REFRESH_COOKIE = 'refresh_token'
@@ -25,46 +30,48 @@ export const registerSchema = z.object(credentials)
 const loginSchema = z.object({ email: credentials.email, password: z.string().min(1).max(200) })
 
 const snapshotSchema = z.object({
-  expenses: z.array(
+  expenses: boundedArray(
     z.object({
       id: z.string().uuid(),
-      amount: z.number().int().positive(),
-      title: z.string().min(1),
-      note: z.string().optional(),
-      categoryId: z.string().min(1),
+      amount: amountMinor,
+      title: z.string().min(1).max(120),
+      note: z.string().max(500).optional(),
+      categoryId: idText,
       occurredAt: z.string().datetime(),
-      paymentMethod: z.string(),
-      merchant: z.string().optional(),
-      location: z.string().optional(),
+      paymentMethod: styleText,
+      merchant: z.string().max(120).optional(),
+      location: z.string().max(120).optional(),
       isRecurring: z.boolean(),
-      recurringRuleId: z.string().optional(),
+      recurringRuleId: idText.optional(),
       createdAt: z.string().datetime(),
       updatedAt: z.string().datetime(),
     }),
+    10_000,
   ),
-  categories: z.array(
+  categories: boundedArray(
     z.object({
-      id: z.string().min(1),
-      name: z.string().min(1),
-      icon: z.string(),
-      color: z.string(),
+      id: idText,
+      name: z.string().min(1).max(60),
+      icon: styleText,
+      color: styleText,
       isDefault: z.boolean(),
-      sortOrder: z.number(),
+      sortOrder: z.number().int().min(-1_000_000).max(1_000_000).catch(0),
     }),
+    QUOTAS.category,
   ),
-  budgets: z.array(
-    z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: z.number().int().positive() }),
+  budgets: boundedArray(
+    z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: amountMinor }),
+    600,
   ),
-  recurringRules: z
-    .array(
+  recurringRules: boundedArray(
       z.object({
         id: z.string().uuid(),
-        amount: z.number().int().positive(),
-        title: z.string().min(1),
-        note: z.string().optional(),
-        categoryId: z.string().min(1),
-        paymentMethod: z.string(),
-        merchant: z.string().optional(),
+        amount: amountMinor,
+        title: z.string().min(1).max(120),
+        note: z.string().max(500).optional(),
+        categoryId: idText,
+        paymentMethod: styleText,
+        merchant: z.string().max(120).optional(),
         frequency: z.enum(['daily', 'weekly', 'monthly']),
         interval: z.number().int().min(1).max(12),
         dayOfWeek: z.number().int().min(0).max(6).optional(),
@@ -75,8 +82,8 @@ const snapshotSchema = z.object({
         createdAt: z.string().datetime(),
         updatedAt: z.string().datetime(),
       }),
-    )
-    .default([]),
+      QUOTAS.recurringRule,
+    ).default([]),
 })
 
 function publicUser(u: { id: string; name: string; email: string }) {
@@ -116,29 +123,29 @@ async function issueSession(
   req: Request,
   res: Response,
   user: { id: string; email: string },
-  familyId?: string,
 ) {
+  const familyId = crypto.randomUUID()
   const { token, hash } = newOpaqueToken()
   await prisma.refreshToken.create({
     data: {
       userId: user.id,
       tokenHash: hash,
-      familyId: familyId ?? crypto.randomUUID(),
+      familyId,
       expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
     },
   })
-  if (!familyId) {
-    await prisma.session.create({
-      data: {
-        userId: user.id,
-        ip: req.ip,
-        userAgent: req.headers['user-agent']?.slice(0, 255),
-        deviceName: req.headers['user-agent']?.split(/[/(]/)[0]?.trim().slice(0, 60),
-      },
-    })
-  }
+  // The session has the family's id, so that removing it signs that device out.
+  await prisma.session.create({
+    data: {
+      id: familyId,
+      userId: user.id,
+      ip: clientIp(req),
+      userAgent: req.headers['user-agent']?.slice(0, 255),
+      deviceName: req.headers['user-agent']?.split(/[/(]/)[0]?.trim().slice(0, 60),
+    },
+  })
   setRefreshCookie(res, token)
-  return { accessToken: signAccessToken({ sub: user.id, email: user.email }), refreshToken: token }
+  return { accessToken: signAccessToken({ sub: user.id, email: user.email, sid: familyId }), refreshToken: token }
 }
 
 /** `db` is the transaction client during guest upgrade so the account and its
@@ -250,6 +257,7 @@ authRouter.post('/refresh', limits.tokenRefresh, async (req, res) => {
       where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     })
+    forgetSessions()
     throw new HttpError('UNAUTHORIZED', 'Refresh token reuse detected — please log in again')
   }
 
@@ -275,7 +283,7 @@ authRouter.post('/refresh', limits.tokenRefresh, async (req, res) => {
     ])
   }
   setRefreshCookie(res, token)
-  ok(res, { accessToken: signAccessToken({ sub: row.userId, email: row.user.email }), refreshToken: token })
+  ok(res, { accessToken: signAccessToken({ sub: row.userId, email: row.user.email, sid: row.familyId }), refreshToken: token })
 })
 
 authRouter.post('/logout', async (req, res) => {
@@ -287,6 +295,7 @@ authRouter.post('/logout', async (req, res) => {
         where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
         data: { revokedAt: new Date() },
       })
+      forgetSessions()
     }
   }
   res.clearCookie(REFRESH_COOKIE, cookieOpts(false))
@@ -295,6 +304,10 @@ authRouter.post('/logout', async (req, res) => {
 
 authRouter.post('/forgot-password', limits.resetRequests, async (req, res) => {
   const { email } = z.object({ email: credentials.email }).parse(req.body)
+  // Said plainly to everyone, whether or not the email has an account: no link would ever come.
+  if (env.isProd && !canSendMail()) {
+    throw new HttpError('UNAVAILABLE', "Password reset by email isn't available yet")
+  }
   const user = await prisma.user.findUnique({ where: { email } })
   if (user) {
     const { token, hash } = newOpaqueToken()
@@ -305,8 +318,18 @@ authRouter.post('/forgot-password', limits.resetRequests, async (req, res) => {
         expiresAt: new Date(Date.now() + env.resetTokenTtlMs),
       },
     })
-    // Dev mailer: log the link. Swap for a real email provider in production.
-    console.log(`[mail] Password reset for ${email}: ${env.appUrl}/reset-password?token=${token}`)
+    const link = `${env.appUrl}/reset-password?token=${token}`
+    if (canSendMail()) {
+      // Not awaited: the time taken would tell whether the email has an account.
+      sendMail(
+        email,
+        'Reset your SafeSpend password',
+        `Open this link within 1 hour to choose a new password:\n\n${link}\n\nIf you did not ask for this, you can ignore it.`,
+      ).catch((err: unknown) => console.error('[mail]', err instanceof Error ? err.message : err))
+    } else {
+      // Development only, see above. A link in production logs would open the account to anyone who reads them.
+      console.log(`[mail] Password reset for ${email}: ${link}`)
+    }
   }
   // Always 202 — no account enumeration
   res.status(202).json({ data: { message: 'If that email is registered, a reset link was sent' } })
@@ -326,12 +349,14 @@ authRouter.post('/reset-password', limits.resetAttempts, async (req, res) => {
       where: { id: row.userId },
       data: { passwordHash },
     }),
-    prisma.passwordResetToken.update({ where: { id: row.id }, data: { usedAt: new Date() } }),
+    // Every open link, not only this one
+    prisma.passwordResetToken.updateMany({ where: { userId: row.userId, usedAt: null }, data: { usedAt: new Date() } }),
     // New password invalidates every existing login
     prisma.refreshToken.updateMany({
       where: { userId: row.userId, revokedAt: null },
       data: { revokedAt: new Date() },
     }),
   ])
+  forgetSessions()
   res.status(204).end()
 })

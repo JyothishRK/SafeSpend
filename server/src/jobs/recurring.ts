@@ -1,61 +1,97 @@
 import { randomUUID } from 'node:crypto'
+import type { RecurringRule } from '@prisma/client'
 import cron from 'node-cron'
 import { advanceNextRun } from '../lib/recurring.js'
 import { prisma } from '../lib/prisma.js'
+import { runSafely } from './run.js'
 
-/** Materialize due recurring rules into expenses (runs hourly). */
+const PAGE = 200
+const MAX_PAGES = 25
+const MAX_PER_USER = 100
+/** Occurrences missed longer ago, such as while a rule was paused, are skipped and not recorded late. */
+const MAX_LATE_MS = 62 * 86_400_000
+
+/**
+ * Materialize due recurring rules into expenses (runs hourly). Oldest first and page by page, and a rule
+ * that cannot run is set aside, so that nobody's rules can hold up everyone else's.
+ */
 export async function processRecurringRules(): Promise<number> {
   const now = new Date()
-  const due = await prisma.recurringRule.findMany({
-    where: { active: true, deletedAt: null, nextRunAt: { lte: now } },
-    take: 200,
-  })
-
+  const setAside: string[] = []
+  const perUser = new Map<string, number>()
   let created = 0
-  for (const rule of due) {
-    const cat = await prisma.category.findUnique({
-      where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const due = await prisma.recurringRule.findMany({
+      where: { active: true, deletedAt: null, nextRunAt: { lte: now }, id: { notIn: setAside } },
+      orderBy: [{ nextRunAt: 'asc' }, { id: 'asc' }],
+      take: PAGE,
     })
-    if (!cat || cat.deletedAt) continue
-
-    const expenseId = randomUUID()
-    const occurredAt = new Date(rule.nextRunAt)
-    const nextRunAt = advanceNextRun(
-      occurredAt,
-      rule.frequency as 'daily' | 'weekly' | 'monthly',
-      rule.interval,
-      rule.dayOfWeek,
-      rule.dayOfMonth,
-    )
-
-    await prisma.$transaction([
-      prisma.expense.create({
-        data: {
-          id: expenseId,
-          userId: rule.userId,
-          categoryId: rule.categoryId,
-          amount: rule.amount,
-          title: rule.title,
-          note: rule.note,
-          occurredAt,
-          paymentMethod: rule.paymentMethod,
-          merchant: rule.merchant,
-          isRecurring: true,
-          recurringRuleId: rule.id,
-        },
-      }),
-      prisma.recurringRule.update({
-        where: { id: rule.id },
-        data: { lastRunAt: occurredAt, nextRunAt },
-      }),
-    ])
-    created++
+    if (due.length === 0) break
+    for (const rule of due) {
+      const runs = (perUser.get(rule.userId) ?? 0) + 1
+      if (runs > MAX_PER_USER) {
+        setAside.push(rule.id) // the rest comes with the next run
+        continue
+      }
+      perUser.set(rule.userId, runs)
+      try {
+        if (await runRule(rule)) created++
+      } catch (err) {
+        setAside.push(rule.id)
+        console.error('[recurring] a rule failed:', err instanceof Error ? err.message : err)
+      }
+    }
   }
   if (created > 0) console.log(`[recurring] materialized ${created} expense(s)`)
   return created
 }
 
+/** Records one occurrence and moves the rule on. A rule without a category is paused. */
+async function runRule(rule: RecurringRule): Promise<boolean> {
+  const cat = await prisma.category.findUnique({
+    where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
+  })
+  if (!cat || cat.deletedAt) {
+    await prisma.recurringRule.update({ where: { id: rule.id }, data: { active: false } })
+    return false
+  }
+
+  const expenseId = randomUUID()
+  const after = (from: Date) =>
+    advanceNextRun(from, rule.frequency as 'daily' | 'weekly' | 'monthly', rule.interval, rule.dayOfWeek, rule.dayOfMonth)
+  let occurredAt = new Date(rule.nextRunAt)
+  while (occurredAt.getTime() < Date.now() - MAX_LATE_MS) occurredAt = after(occurredAt)
+  if (occurredAt.getTime() > Date.now()) {
+    await prisma.recurringRule.update({ where: { id: rule.id }, data: { nextRunAt: occurredAt } })
+    return false
+  }
+  const nextRunAt = after(occurredAt)
+
+  await prisma.$transaction([
+    prisma.expense.create({
+      data: {
+        id: expenseId,
+        userId: rule.userId,
+        categoryId: rule.categoryId,
+        amount: rule.amount,
+        title: rule.title,
+        note: rule.note,
+        occurredAt,
+        paymentMethod: rule.paymentMethod,
+        merchant: rule.merchant,
+        isRecurring: true,
+        recurringRuleId: rule.id,
+      },
+    }),
+    prisma.recurringRule.update({
+      where: { id: rule.id },
+      data: { lastRunAt: occurredAt, nextRunAt },
+    }),
+  ])
+  return true
+}
+
 export function startRecurringJob() {
-  cron.schedule('5 * * * *', () => void processRecurringRules())
-  void processRecurringRules()
+  cron.schedule('5 * * * *', () => runSafely('recurring', processRecurringRules))
+  runSafely('recurring', processRecurringRules)
 }

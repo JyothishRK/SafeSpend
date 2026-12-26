@@ -196,8 +196,10 @@ const racer = await signIn(other)
 const race = await Promise.all(Array.from({ length: 6 }, () => refresh(racer.refresh_token)))
 assert.ok(race.every((r) => r.status === 200), 'refreshes at once all succeed')
 const sessionsUrl = `${BASE}/api/v1/me/sessions`, asOther = { authorization: `Bearer ${other.app}` }
-for (const s of (await (await fetch(sessionsUrl, { headers: asOther })).json()).data.sessions) await fetch(`${sessionsUrl}/${s.id}`, { method: 'DELETE', headers: asOther })
-assert.equal((await refresh((await race[0].json()).refresh_token)).status, 400)
+for (const s of (await (await fetch(sessionsUrl, { headers: asOther })).json()).data.sessions.filter((s) => s.deviceName === 'Claude connector')) await fetch(`${sessionsUrl}/${s.id}`, { method: 'DELETE', headers: asOther })
+const raced = await race[0].json()
+assert.equal((await json('/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/list' }, raced.access_token)).status, 401)
+assert.equal((await refresh(raced.refresh_token)).status, 400)
 step('survives refreshes at once, and removing the session signs Claude out')
 
 // A newcomer opens an account on the same page

@@ -1,15 +1,17 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { idText, styleText } from '../lib/bounded.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
+import { assertRoom } from '../lib/quota.js'
 import { requireAuth } from '../middleware/auth.js'
 import { softDeleteCategory } from './expenses.js'
 
 const categoryBody = z.object({
-  id: z.string().min(1).optional(),
+  id: idText.optional(),
   name: z.string().trim().min(1).max(24),
-  icon: z.string().min(1),
-  color: z.string().min(1),
+  icon: styleText.min(1),
+  color: styleText.min(1),
 })
 
 export async function assertUniqueName(userId: string, name: string, excludeId?: string) {
@@ -38,6 +40,7 @@ categoriesRouter.get('/', async (req, res) => {
 categoriesRouter.post('/', async (req, res) => {
   const input = categoryBody.parse(req.body)
   await assertUniqueName(req.userId, input.name)
+  await assertRoom(req.userId, 'category')
   const category = await prisma.category.create({
     data: {
       userId: req.userId,
