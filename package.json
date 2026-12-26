@@ -1,5 +1,9 @@
 {
-  "name": "expense-tracker",
+  "name": "safespend",
+  "description": "Your entire month in one number: an offline-first expense tracker with an MCP server for Claude",
+  "homepage": "https://safespend-1.onrender.com",
+  "repository": {"type": "git", "url": "git+https://github.com/JyothishRK/SafeSpend.git"},
+  "author": "R K Jyothish",
   "private": true,
   "version": "0.1.0",
   "type": "module",

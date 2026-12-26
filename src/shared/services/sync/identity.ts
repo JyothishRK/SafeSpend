@@ -1,5 +1,5 @@
 /**
- * Account-scoped device storage (docs/designs/durable-ledger-outbox-harden.md §1).
+ * Account-scoped device storage.
  *
  * `safespend-data` is a single unnamespaced store, so attaching a session for a
  * *different* account has to clear it first — otherwise one person's expenses
