@@ -1,11 +1,14 @@
 import ExcelJS from 'exceljs'
 import PDFDocument from 'pdfkit'
+import { majorText, toMajor } from './amount.js'
+import { exact } from './storedAmount.js'
 import { dayKey, timeOf } from './zonedTime.js'
 
 interface ExportExpense {
   occurredAt: Date
   title: string
   amount: number
+  mils: number
   paymentMethod: string
   merchant: string | null
   location: string | null
@@ -21,7 +24,7 @@ const esc = (v: string) => {
   return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-export function expensesToCsv(rows: ExportExpense[], catName: Map<string, string>, zone: string): string {
+export function expensesToCsv(rows: ExportExpense[], catName: Map<string, string>, zone: string, currency: string): string {
   const header = 'Date,Time,Title,Category,Amount,Payment Method,Merchant,Location,Note'
   const lines = rows.map((e) =>
     [
@@ -29,7 +32,7 @@ export function expensesToCsv(rows: ExportExpense[], catName: Map<string, string
       timeOf(e.occurredAt, zone),
       esc(e.title),
       esc(catName.get(e.categoryId) ?? 'Others'),
-      (e.amount / 100).toFixed(2),
+      majorText(exact(e), currency),
       esc(e.paymentMethod),
       esc(e.merchant ?? ''),
       esc(e.location ?? ''),
@@ -60,7 +63,7 @@ export async function expensesToXlsx(rows: ExportExpense[], catName: Map<string,
       time: timeOf(e.occurredAt, zone),
       title: neutralizeFormula(e.title),
       category: neutralizeFormula(catName.get(e.categoryId) ?? 'Others'),
-      amount: e.amount / 100,
+      amount: toMajor(exact(e)),
       payment: neutralizeFormula(e.paymentMethod),
       merchant: neutralizeFormula(e.merchant ?? ''),
       location: neutralizeFormula(e.location ?? ''),
@@ -93,7 +96,7 @@ export function expensesToPdf(
     for (const e of rows) {
       // The code and not the symbol: the PDF's built-in font has no ₹ and few others.
       const date = dayKey(e.occurredAt, zone)
-      const amount = (e.amount / 100).toFixed(2)
+      const amount = majorText(exact(e), currency)
       const cat = catName.get(e.categoryId) ?? 'Others'
       doc.fontSize(11).font('Helvetica-Bold').text(`${date}  ${currency} ${amount}  ${e.title}`)
       doc.font('Helvetica').fontSize(9).fillColor('#444')

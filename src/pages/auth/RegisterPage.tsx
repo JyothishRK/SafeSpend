@@ -9,6 +9,7 @@ import { Label } from '@/atoms/label'
 import { apiErrorMessage } from '@/shared/services/api/client'
 import { deviceTimeZone } from '@/constants/currencies'
 import { authApi } from '@/shared/services/api/endpoints'
+import { toWire } from '@/shared/lib/amount'
 import { prepareForAccount } from '@/shared/services/sync/identity'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -49,10 +50,10 @@ export default function RegisterPage() {
             ...input,
             currency: useSettingsStore.getState().currency,
             snapshot: {
-              expenses: data.expenses,
+              expenses: data.expenses.map((e) => ({ ...e, ...toWire(e.amount) })),
               categories: data.categories,
-              budgets: Object.values(data.budgets),
-              recurringRules: data.recurringRules,
+              budgets: Object.values(data.budgets).map((b) => ({ ...b, ...toWire(b.amount) })),
+              recurringRules: data.recurringRules.map((r) => ({ ...r, ...toWire(r.amount) })),
             },
           })
         : await authApi.register(input)

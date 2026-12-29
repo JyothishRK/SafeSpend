@@ -53,7 +53,7 @@ exportRouter.get('/', limits.exports_, async (req, res) => {
     res
       .type('text/csv')
       .setHeader('Content-Disposition', `attachment; filename="safespend-export-${stamp}.csv"`)
-      .send(expensesToCsv(expenses, names, timeZone))
+      .send(expensesToCsv(expenses, names, timeZone, currency))
     return
   }
 

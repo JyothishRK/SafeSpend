@@ -58,12 +58,12 @@ export default function SearchPage() {
         if (paymentMethod && e.paymentMethod !== paymentMethod) return false
         if (from && localDayKey(e.occurredAt) < from) return false
         if (to && localDayKey(e.occurredAt) > to) return false
-        if (minAmount && e.amount < toMinor(minAmount)) return false
-        if (maxAmount && e.amount > toMinor(maxAmount)) return false
+        if (minAmount && e.amount < toMinor(minAmount, currency)) return false
+        if (maxAmount && e.amount > toMinor(maxAmount, currency)) return false
         return true
       })
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
-  }, [expenses, q, categoryId, paymentMethod, from, to, minAmount, maxAmount])
+  }, [expenses, q, categoryId, paymentMethod, from, to, minAmount, maxAmount, currency])
 
   const total = results.reduce((s, e) => s + e.amount, 0)
 

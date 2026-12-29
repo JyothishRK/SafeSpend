@@ -55,7 +55,7 @@ describe('parseExpenseCsv', () => {
       createdAt: '',
       updatedAt: '',
     }
-    const csv = expensesToCsv([e], DEFAULT_CATEGORIES).replace(',Food,', ',fOOD,')
+    const csv = expensesToCsv([e], DEFAULT_CATEGORIES, 'INR').replace(',Food,', ',fOOD,')
     const { rows } = parse(csv)
     expect(rows[0]?.errors).toEqual([])
     expect(rows[0]?.input).toMatchObject({

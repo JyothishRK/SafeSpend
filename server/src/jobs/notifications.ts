@@ -5,6 +5,7 @@ import { budgetSummary } from '../lib/budget.js'
 import { formatMoney } from '../lib/money.js'
 import { isPushEnabled, sendPush } from '../lib/push.js'
 import { prisma } from '../lib/prisma.js'
+import { exact, totalOf } from '../lib/storedAmount.js'
 import { addDays, dayKey, daysInMonthOf, hourOf, zonedInstant } from '../lib/zonedTime.js'
 import { runSafely } from './run.js'
 
@@ -60,11 +61,9 @@ export async function sendMorningDigests() {
         where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),
     ])
-    const spentMonth = expenses.reduce((s, e) => s + e.amount, 0)
-    const spentToday = expenses
-      .filter((e) => e.occurredAt >= todayStart)
-      .reduce((s, e) => s + e.amount, 0)
-    const summary = budgetSummary(budget?.amount ?? null, spentMonth, spentToday, new Date(`${today}T12:00:00`))
+    const spentMonth = totalOf(expenses)
+    const spentToday = totalOf(expenses.filter((e) => e.occurredAt >= todayStart))
+    const summary = budgetSummary(budget && exact(budget), spentMonth, spentToday, new Date(`${today}T12:00:00`), settings.user.currency)
     const money = (minor: number) => formatMoney(minor, settings.user.currency)
 
     const body =
@@ -132,10 +131,11 @@ export async function sendThresholdAlerts() {
         where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),
     ])
-    if (!budget?.amount) return
+    if (!budget) return
+    const limit = exact(budget)
 
-    const spent = expenses.reduce((s, e) => s + e.amount, 0)
-    const pct = Math.floor((spent / budget.amount) * 100)
+    const spent = totalOf(expenses)
+    const pct = Math.floor((spent / limit) * 100)
     const thresholds = [
       { pct: 100, enabled: settings.threshold100, label: 'Budget fully used' },
       { pct: 90, enabled: settings.threshold90, label: '90% of budget used' },
@@ -150,7 +150,7 @@ export async function sendThresholdAlerts() {
 
     const sent = await sendPush(subscription, {
       title: 'Budget alert',
-      body: `${highest.label} — ${formatMoney(spent, settings.user.currency)} of ${formatMoney(budget.amount, settings.user.currency)} this month.`,
+      body: `${highest.label} — ${formatMoney(spent, settings.user.currency)} of ${formatMoney(limit, settings.user.currency)} this month.`,
     })
     if (sent) {
       await prisma.notificationSettings.update({

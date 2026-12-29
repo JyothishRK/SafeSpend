@@ -226,7 +226,7 @@ export default function ProfilePage() {
       return
     }
     const sorted = expenses.slice().sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
-    downloadFile(expensesToCsv(sorted, categories), `safespend-${format(new Date(), 'yyyy-MM-dd')}.csv`)
+    downloadFile(expensesToCsv(sorted, categories, currency), `safespend-${format(new Date(), 'yyyy-MM-dd')}.csv`)
     toast(`Exported ${expenses.length} expenses`, 'success')
   }
 

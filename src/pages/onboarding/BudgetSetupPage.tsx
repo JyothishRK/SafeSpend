@@ -6,7 +6,7 @@ import { getDaysInMonth } from 'date-fns'
 import { defaultBudgetMinor } from '@/constants/currencies'
 import { CurrencySelect } from '@/molecules/CurrencySelect'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
-import { amountProblem, currencySymbol, formatMoney, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, formatMoney, hasThreeDecimals, toMinor } from '@/shared/lib/money'
 import { scheduleSync } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -29,7 +29,7 @@ export default function BudgetSetupPage() {
   if (mode === 'anonymous') return <Navigate to="/welcome" replace />
   if (hasBudget) return <Navigate to="/" replace />
 
-  const minor = toMinor(value)
+  const minor = toMinor(value, currency)
   const problem = amountProblem(minor)
   const symbol = currencySymbol(currency)
   const startWith = defaultBudgetMinor(currency)
@@ -60,7 +60,8 @@ export default function BudgetSetupPage() {
           <Input
             autoFocus
             type="number"
-            inputMode="numeric"
+            inputMode={hasThreeDecimals(currency) ? 'decimal' : 'numeric'}
+            step={hasThreeDecimals(currency) ? '0.001' : '1'}
             min="1"
             placeholder={(startWith / 100).toLocaleString(currency === 'INR' ? 'en-IN' : undefined)}
             value={value}

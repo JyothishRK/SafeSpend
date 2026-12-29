@@ -1,4 +1,5 @@
 import { getDaysInMonth } from 'date-fns'
+import { tidy } from '@/shared/lib/amount'
 import { isExpenseInMonth, isExpenseOn, remainingDaysInMonth } from '@/shared/lib/dates'
 import type { Expense } from '@/types'
 
@@ -51,19 +52,19 @@ export function getBudgetSummary(
   now: Date,
 ): BudgetSummary {
   const monthExpenses = expenses.filter((e) => isExpenseInMonth(e.occurredAt, now))
-  const spentMonth = monthExpenses.reduce((s, e) => s + e.amount, 0)
-  const spentToday = monthExpenses
-    .filter((e) => isExpenseOn(e.occurredAt, now))
-    .reduce((s, e) => s + e.amount, 0)
+  const spentMonth = tidy(monthExpenses.reduce((s, e) => s + e.amount, 0))
+  const spentToday = tidy(
+    monthExpenses.filter((e) => isExpenseOn(e.occurredAt, now)).reduce((s, e) => s + e.amount, 0),
+  )
 
   const b = budget ?? 0
-  const remainingBudget = b - spentMonth
+  const remainingBudget = tidy(b - spentMonth)
   const remainingDays = remainingDaysInMonth(now)
   const dailyLimit = b > 0 ? Math.floor(b / getDaysInMonth(now)) : 0
 
   const completedDays = now.getDate() - 1
-  const spentCompletedDays = spentMonth - spentToday
-  const savings = dailyLimit * completedDays - spentCompletedDays
+  const spentCompletedDays = tidy(spentMonth - spentToday)
+  const savings = tidy(dailyLimit * completedDays - spentCompletedDays)
   const safeToday = b > 0 ? Math.max(0, Math.floor((b - spentCompletedDays) / remainingDays)) : 0
 
   const utilization = b > 0 ? spentMonth / b : 0
