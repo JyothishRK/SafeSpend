@@ -97,6 +97,12 @@ async function signIn(user) {
   assert.equal((await again.json()).error, 'invalid_grant', 'a code works once')
   return r.json()
 }
+const beforeChange = pkce()
+const oldCode = await getCode(me, beforeChange.challenge)
+const changePassword = (currentPassword, newPassword) => fetch(`${BASE}/api/v1/me/password`, { method: 'PATCH', headers: { 'content-type': 'application/json', authorization: `Bearer ${me.app}` }, body: JSON.stringify({ currentPassword, newPassword }) })
+assert.equal((await changePassword(password, 'another-pass-1')).status, 204)
+assert.equal((await (await exchange(oldCode, beforeChange.verifier)).json()).error, 'invalid_grant', 'a code ends with the password it was given for')
+assert.equal((await changePassword('another-pass-1', password)).status, 204)
 const mine = await signIn(me)
 const stolen = await exchange(await getCode(me, pkce().challenge), pkce().verifier)
 assert.equal((await stolen.json()).error, 'invalid_grant')

@@ -39,7 +39,8 @@ vi.mock('../lib/prisma.js', () => {
     },
     count: async ({ where }: { where: Partial<Row> }) => db.rows.filter((x) => match(x, where)).length,
   }
-  return { prisma: { refreshToken, $transaction: (ops: Promise<unknown>[]) => Promise.all(ops) } }
+  const prisma = { refreshToken, $queryRaw: async () => [], $transaction: (work: (tx: unknown) => unknown) => work(prisma) }
+  return { prisma }
 })
 
 const { createApp } = await import('../app.js')

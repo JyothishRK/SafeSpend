@@ -18,7 +18,7 @@ import { ICON_SVG } from '../lib/icon.js'
 import { canSendMail } from '../lib/mail.js'
 import { checkLogin } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
-import { forgetSessions } from '../lib/sessions.js'
+import { endSession, renewSession, startSession } from '../lib/refresh.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
 import * as limits from '../middleware/limits.js'
 import { createUser, registerSchema, requestPasswordReset, withPasswordHash } from './auth.js'
@@ -29,7 +29,6 @@ const SCOPE = 'expenses'
 const CLIENT_ID = 'safespend-public-client'
 const ACCESS_TTL_S = 60 * 60
 const CODE_TTL_MS = 5 * 60_000
-const ROTATION_GRACE_MS = 2 * 60_000
 const HOSTED_CALLBACKS = [
   'https://claude.ai/api/mcp/auth_callback',
   'https://claude.com/api/mcp/auth_callback',
@@ -47,7 +46,7 @@ const isAllowedRedirect = (uri: string) => HOSTED_CALLBACKS.includes(uri) || isL
 const isOurResource = (value: string | undefined) => !value || value.replace(/\/$/, '') === MCP_URL
 
 interface Grant {
-  userId: string
+  user: { id: string; passwordHash: string }
   redirectUri: string
   challenge: string
   expiresAt: number
@@ -168,7 +167,7 @@ oauthRouter.post('/oauth/authorize', limits.oauthPages, form, async (req, res) =
     return
   }
   const screen = body.action === 'signup' ? 'signup' : 'login'
-  let user: { id: string }
+  let user: { id: string; passwordHash: string }
   try {
     user = screen === 'signup' ? await signUp(req, res) : await signIn(req, res)
   } catch (err) {
@@ -181,7 +180,7 @@ oauthRouter.post('/oauth/authorize', limits.oauthPages, form, async (req, res) =
   }
   const { token, hash } = newOpaqueToken()
   codes.set(hash, {
-    userId: user.id,
+    user: { id: user.id, passwordHash: user.passwordHash },
     redirectUri: p.redirect_uri,
     challenge: p.code_challenge!,
     expiresAt: Date.now() + CODE_TTL_MS,
@@ -292,22 +291,20 @@ async function exchangeCode(req: Request, res: Response, text: (key: string) => 
   const grant = codes.get(key)
   codes.delete(key) // one try, right or wrong
   const challenge = createHash('sha256').update(text('code_verifier') ?? '').digest('base64url')
+  const invalid = () => oauthError(res, 400, 'invalid_grant', 'This code is invalid or has expired')
   if (
     !grant ||
     grant.expiresAt < Date.now() ||
     grant.redirectUri !== text('redirect_uri') ||
     grant.challenge !== challenge
   ) {
-    return oauthError(res, 400, 'invalid_grant', 'This code is invalid or has expired')
+    return invalid()
   }
   const familyId = crypto.randomUUID()
-  const { token, row } = newRefreshToken(grant.userId, familyId)
-  await prisma.refreshToken.create({ data: row })
-  // The session has the family's id, so that removing it in the app also signs the connector out.
-  await prisma.session.create({
-    data: { id: familyId, userId: grant.userId, deviceName: 'Claude connector', userAgent: req.headers['user-agent']?.slice(0, 255) },
-  })
-  sendTokens(res, grant.userId, familyId, token)
+  const { token, row } = newRefreshToken(grant.user.id, familyId)
+  // A code from before a change of password is no longer good.
+  if (!(await startSession(grant.user, row, { deviceName: 'Claude connector', userAgent: req.headers['user-agent']?.slice(0, 255) }))) return invalid()
+  sendTokens(res, grant.user.id, familyId, token)
 }
 
 /** Same rotation rules as /api/v1/auth/refresh: single use, a short grace, reuse kills the family. */
@@ -318,30 +315,7 @@ async function rotate(res: Response, presented: string | undefined) {
   if (!old || old.expiresAt < new Date()) return invalid()
 
   const next = newRefreshToken(old.userId, old.familyId)
-  if (!old.revokedAt) {
-    // Of two requests at once only one rotates the row. The other waits on its lock and then sees the
-    // new token. Both writes commit together, so a restart cannot leave the family without one.
-    const won = await prisma.$transaction(async (tx) => {
-      const { count } = await tx.refreshToken.updateMany({
-        where: { id: old.id, revokedAt: null },
-        data: { revokedAt: new Date(), replacedBy: next.row.tokenHash },
-      })
-      if (count === 1) await tx.refreshToken.create({ data: next.row })
-      return count === 1
-    })
-    if (won) return sendTokens(res, old.userId, old.familyId, next.token)
-  } else if (!old.replacedBy || Date.now() - old.revokedAt.getTime() >= ROTATION_GRACE_MS) {
-    await prisma.refreshToken.updateMany({
-      where: { userId: old.userId, familyId: old.familyId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    })
-    forgetSessions()
-    return invalid()
-  }
-  // Inside the grace: a client that lost the answer may retry, unless the family was signed out.
-  const live = await prisma.refreshToken.count({ where: { userId: old.userId, familyId: old.familyId, revokedAt: null } })
-  if (!live) return invalid()
-  await prisma.refreshToken.create({ data: next.row })
+  if ((await renewSession(old, next.row)) !== 'renewed') return invalid()
   sendTokens(res, old.userId, old.familyId, next.token)
 }
 
@@ -350,13 +324,7 @@ oauthRouter.post('/oauth/revoke', limits.oauthMachine, form, async (req, res) =>
   const token = (req.body as { token?: unknown } | undefined)?.token
   if (typeof token === 'string') {
     const row = await prisma.refreshToken.findUnique({ where: { tokenHash: refreshHash(token) } })
-    if (row) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      })
-      forgetSessions()
-    }
+    if (row) await endSession(row)
   }
   res.status(200).end()
 })

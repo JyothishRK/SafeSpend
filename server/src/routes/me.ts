@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { sendPush } from '../lib/push.js'
 import { pushSubscriptionSchema } from '../lib/pushSubscription.js'
+import { endSession } from '../lib/refresh.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { isTimeZone } from '../lib/zonedTime.js'
 import { requireAuth } from '../middleware/auth.js'
@@ -50,17 +51,16 @@ meRouter.patch('/password', limits.passwordChecks, async (req, res) => {
     throw new HttpError('FORBIDDEN', 'Current password is incorrect')
   }
   const passwordHash = await hashPassword(input.newPassword)
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: req.userId },
-      data: { passwordHash },
-    }),
-    prisma.refreshToken.updateMany({
+  await prisma.$transaction(async (tx) => {
+    // Not over a password that was set meanwhile, such as with a reset link.
+    const { count } = await tx.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: { passwordHash } })
+    if (count === 0) throw new HttpError('FORBIDDEN', 'Current password is incorrect')
+    await tx.refreshToken.updateMany({
       // Every other sign-in ends. The one that made the change goes on.
-      where: { userId: req.userId, revokedAt: null, ...(req.sessionId && { familyId: { not: req.sessionId } }) },
+      where: { userId: user.id, revokedAt: null, ...(req.sessionId && { familyId: { not: req.sessionId } }) },
       data: { revokedAt: new Date() },
-    }),
-  ])
+    })
+  })
   forgetSessions()
   res.status(204).end()
 })
@@ -94,11 +94,7 @@ meRouter.delete('/sessions/:id', async (req, res) => {
     data: { revokedAt: new Date() },
   })
   // A session shares its id with its token family, so removing it signs that device or Claude out.
-  await prisma.refreshToken.updateMany({
-    where: { familyId: req.params.id, userId: req.userId, revokedAt: null },
-    data: { revokedAt: new Date() },
-  })
-  forgetSessions()
+  await endSession({ userId: req.userId, familyId: req.params.id })
   res.status(204).end()
 })
 
