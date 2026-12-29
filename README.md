@@ -16,7 +16,7 @@
   <a href="docs/media/safespend-promo.mp4"><strong>Watch with sound (45 s)</strong></a>
 </p>
 
-<a href="docs/media/safespend-promo.mp4"><img src="docs/media/preview.gif" width="100%" alt="A month of spending becomes one number, 1,967 rupees safe to spend today. Then someone tells Claude to add lunch and the metro, and the number and the app update."></a>
+<a href="docs/media/safespend-promo.mp4"><img src="docs/media/preview.gif" width="100%" alt="A month of spending becomes one number, 85 dollars safe to spend today. Then someone tells Claude to add lunch and the bus, and the number and the app update."></a>
 
 ## Your month, in one number
 
@@ -47,13 +47,13 @@ To add it by hand instead, open **Customize → Connectors** in Claude and add a
 
 Then say things like:
 
-> Add 240 for lunch and 90 for the metro.
+> Add 12 for lunch and 4 for the bus.
 >
 > How much can I spend today?
 >
 > Where did my money go this month, compared with last month?
 >
-> Rent of 15,000 goes out on the 1st of each month.
+> Rent of 900 goes out on the 1st of each month.
 
 | Look up | Add | Change |
 | --- | --- | --- |
