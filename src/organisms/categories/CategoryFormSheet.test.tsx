@@ -64,6 +64,12 @@ describe('CategoryFormSheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  it('names the icon-only delete button for screen readers', () => {
+    useDataStore.setState({ categories: [existing] })
+    render(<CategoryFormSheet open onOpenChange={vi.fn()} category={existing} canDelete />)
+    expect(screen.getByRole('button', { name: 'Delete category' })).toBeInTheDocument()
+  })
+
   it('does not offer delete when canDelete is false', () => {
     render(<CategoryFormSheet open onOpenChange={vi.fn()} category={existing} canDelete={false} />)
     expect(screen.queryByRole('button', { name: '' })).not.toBeInTheDocument()
