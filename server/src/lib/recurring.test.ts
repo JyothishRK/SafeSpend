@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceNextRun, type Frequency } from './recurring.js'
+import { advanceNextRun, dayOfMonthAt, skipTo, type Frequency } from './recurring.js'
 import { dayKey, timeOf, zonedInstant } from './zonedTime.js'
 
 function runs(first: string, zone: string, frequency: Frequency, count: number, dayOfMonth?: number, interval = 1) {
@@ -37,4 +37,26 @@ describe('advanceNextRun', () => {
     const west = zonedInstant('2027-03-31', 'America/Los_Angeles', 9) // 1 April in Auckland
     expect(dayKey(advanceNextRun(west, 'monthly', 1, 'Pacific/Auckland', 31), 'Pacific/Auckland')).toBe('2027-04-30')
   })
+})
+
+describe('skipTo', () => {
+  it('lands where stepping would, without the steps', () => {
+    const cutoff = new Date('2027-01-10T00:00:00Z')
+    for (const [frequency, interval] of [['daily', 1], ['daily', 5], ['weekly', 3], ['monthly', 1], ['monthly', 7]] as const) {
+      const from = zonedInstant('2019-08-31', 'America/New_York', 9)
+      let stepped = from
+      while (stepped < cutoff) stepped = advanceNextRun(stepped, frequency, interval, 'America/New_York', 31)
+      expect(skipTo(cutoff, from, frequency, interval, 'America/New_York', 31)).toEqual(stepped)
+    }
+  })
+
+  it('takes no time for a date long ago', () => {
+    const start = performance.now()
+    skipTo(new Date('2027-01-10'), new Date('1000-01-01T09:00:00Z'), 'daily', 1, 'America/New_York')
+    expect(performance.now() - start).toBeLessThan(200)
+  })
+})
+
+it('dayOfMonthAt reads the calendar of the person', () => {
+  expect(dayOfMonthAt(new Date('2027-02-28T22:00:00Z'), 'Australia/Sydney')).toBe(1)
 })

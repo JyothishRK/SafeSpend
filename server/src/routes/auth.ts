@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { amountMinor, boundedArray, idText, styleText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, styleText } from '../lib/bounded.js'
 import { currencyForZone, isCurrency } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
@@ -10,6 +10,7 @@ import { checkLogin, hashPassword } from '../lib/password.js'
 import { canSendMail, sendMail } from '../lib/mail.js'
 import { prisma } from '../lib/prisma.js'
 import { QUOTAS } from '../lib/quota.js'
+import { dayOfMonthAt } from '../lib/recurring.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
 import { isTimeZone } from '../lib/zonedTime.js'
@@ -90,7 +91,7 @@ const snapshotSchema = z.object({
         interval: z.number().int().min(1).max(12),
         dayOfWeek: z.number().int().min(0).max(6).optional(),
         dayOfMonth: z.number().int().min(1).max(31).optional(),
-        nextRunAt: z.string().datetime(),
+        nextRunAt: dueAt,
         lastRunAt: z.string().datetime().optional(),
         active: z.boolean(),
         createdAt: z.string().datetime(),
@@ -223,6 +224,9 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
       data: validRules.map((r) => ({
         ...r,
         userId: created.id,
+        dayOfMonth:
+          r.dayOfMonth ??
+          (r.frequency === 'monthly' ? dayOfMonthAt(new Date(r.nextRunAt), created.timeZone ?? env.timeZone) : null),
         nextRunAt: new Date(r.nextRunAt),
         lastRunAt: r.lastRunAt ? new Date(r.lastRunAt) : null,
         createdAt: new Date(r.createdAt),

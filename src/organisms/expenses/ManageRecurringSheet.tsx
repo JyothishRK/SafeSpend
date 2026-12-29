@@ -127,7 +127,7 @@ export function ManageRecurringSheet({
                 </p>
               )}
 
-              {amount !== '' && problem && (
+              {toMinor(amount) > 0 && problem && (
                 <p role="alert" className="mt-1 text-[12px] text-destructive">{problem}</p>
               )}
 

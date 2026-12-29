@@ -200,6 +200,8 @@ export const useDataStore = create<DataState>()(
           merchant: input.merchant,
           frequency: input.frequency,
           interval,
+          // Said outright: worked out from the first date, the 31st would become the 28th in February.
+          dayOfMonth: input.frequency === 'monthly' ? new Date().getDate() : undefined,
           nextRunAt: initialNextRun(input.frequency, interval).toISOString(),
           active: true,
           createdAt: nowIso(),
@@ -219,14 +221,16 @@ export const useDataStore = create<DataState>()(
             if (r.id !== id) return r
             const frequency = patch.frequency ?? r.frequency
             const interval = patch.interval ?? r.interval
+            const dayOfMonth = r.dayOfMonth ?? (frequency === 'monthly' ? new Date(r.nextRunAt).getDate() : undefined)
             const frequencyChanged = patch.frequency !== undefined || patch.interval !== undefined
             return {
               ...r,
               ...patch,
               frequency,
               interval,
+              dayOfMonth,
               nextRunAt: frequencyChanged
-                ? initialNextRun(frequency, interval, r.dayOfWeek, r.dayOfMonth).toISOString()
+                ? initialNextRun(frequency, interval, r.dayOfWeek, dayOfMonth).toISOString()
                 : r.nextRunAt,
               updatedAt: nowIso(),
             }

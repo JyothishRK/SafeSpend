@@ -173,7 +173,7 @@ export function ExpenseFormSheet() {
     if (!isSplit) return
     const share = shareMinor(splitTotal, splitPeople)
     const next = share === null ? '' : toMajorString(share)
-    if (form.getValues('amount') !== next) form.setValue('amount', next, { shouldDirty: true })
+    if (form.getValues('amount') !== next) form.setValue('amount', next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
   }, [isSplit, splitTotal, splitPeople, form])
 
   const onSubmit = (v: FormValues) => {
@@ -309,7 +309,7 @@ export function ExpenseFormSheet() {
               />
             </div>
             {isSplit && <p className="mt-1 text-[12px] text-muted-foreground">Your share of the split bill</p>}
-            {err.amount && <p className={ERROR}>{err.amount.message}</p>}
+            {err.amount && <p role="alert" className={ERROR}>{err.amount.message}</p>}
           </div>
 
           <div className="pb-2">

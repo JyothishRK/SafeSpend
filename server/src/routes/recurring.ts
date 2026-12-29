@@ -2,9 +2,10 @@ import { Router } from 'express'
 import { z } from 'zod'
 import { amountMinor, idText } from '../lib/bounded.js'
 import { HttpError, ok } from '../lib/errors.js'
-import { initialNextRun } from '../lib/recurring.js'
+import { dayOfMonthAt, initialNextRun } from '../lib/recurring.js'
 import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
+import { settingsOf } from '../lib/settings.js'
 import { requireAuth } from '../middleware/auth.js'
 
 const ruleBody = z.object({
@@ -68,6 +69,9 @@ recurringRouter.post('/', async (req, res) => {
       ...input,
       note: input.note ?? null,
       merchant: input.merchant ?? null,
+      dayOfMonth:
+        input.dayOfMonth ??
+        (input.frequency === 'monthly' ? dayOfMonthAt(nextRunAt, (await settingsOf(req.userId)).timeZone) : null),
       nextRunAt,
     },
   })

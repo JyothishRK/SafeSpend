@@ -6,6 +6,9 @@ export type Frequency = 'daily' | 'weekly' | 'monthly'
 const dayInMonth = (month: string, day: number) =>
   `${month}-${String(Math.min(day, daysInMonthOf(`${month}-01`))).padStart(2, '0')}`
 
+/** The day a monthly rule keeps to. It is saved with the rule: worked out later, a move or a February would change it. */
+export const dayOfMonthAt = (at: Date, timeZone: string) => Number(dayKey(at, timeZone).slice(8))
+
 function addMonths(month: string, n: number): string {
   return new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7)
 }
@@ -25,13 +28,32 @@ export function advanceNextRun(
   if (frequency !== 'monthly') {
     return sameTimeOn(addDays(day, frequency === 'daily' ? interval : 7 * interval), from, timeZone)
   }
-  const target = dayOfMonth ?? +day.slice(8)
+  const target = dayOfMonth ?? Number(day.slice(8))
   let month = day.slice(0, 7)
   // After the person's time zone changes, `from` can be a day off, and so in the month next to the one it was for.
   for (const near of [addDays(day, -1), addDays(day, 1)]) {
     if (dayInMonth(near.slice(0, 7), target) === near) month = near.slice(0, 7)
   }
   return sameTimeOn(dayInMonth(addMonths(month, interval), target), from, timeZone)
+}
+
+const LONGEST_STEP_DAYS = { daily: 1, weekly: 7, monthly: 31 }
+
+/** The first time a rule is due from `cutoff` on. It jumps, since stepping from years ago would hold up the server. */
+export function skipTo(
+  cutoff: Date,
+  from: Date,
+  frequency: Frequency,
+  interval: number,
+  timeZone: string,
+  dayOfMonth?: number | null,
+): Date {
+  let at = from
+  while (at < cutoff) {
+    const steps = Math.floor((+cutoff - +at) / (LONGEST_STEP_DAYS[frequency] * interval * 86_400_000))
+    at = advanceNextRun(at, frequency, interval * Math.max(1, steps), timeZone, dayOfMonth)
+  }
+  return at
 }
 
 /** First nextRunAt when creating a rule (starts from today or next occurrence). */
