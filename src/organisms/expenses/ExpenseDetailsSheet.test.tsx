@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as fitTextModule from '@/shared/lib/fitText'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { Toaster } from '@/molecules/Toaster'
 import { useToastStore } from '@/shared/stores/useToastStore'
@@ -70,6 +71,16 @@ describe('ExpenseDetailsSheet', () => {
     render(<ExpenseDetailsSheet />)
     expect(screen.getByText('Lunch')).toBeInTheDocument()
     expect(screen.getByText('₹125.50')).toBeInTheDocument()
+  })
+
+  it('shrinks a very large amount to fit instead of letting it overflow, the same way the dashboard does', () => {
+    const fitTextSpy = vi.spyOn(fitTextModule, 'fitText')
+    const expense = makeExpense({ amount: 999_999_999_999 })
+    useDataStore.setState({ expenses: [expense], categories: [category], recurringRules: [] })
+    useUiStore.setState({ detailsId: expense.id })
+    render(<ExpenseDetailsSheet />)
+    expect(screen.getByText('₹9,99,99,99,999.99')).toBeInTheDocument()
+    expect(fitTextSpy).toHaveBeenCalledWith('₹9,99,99,99,999.99'.length, 48)
   })
 
   it('does not show "Manage recurring" when the expense has no recurringRuleId', () => {
