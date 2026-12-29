@@ -5,7 +5,7 @@ import type { Expense } from '@/types'
 import { markDuplicates, parseCsv, parseExpenseCsv } from './csvImport'
 
 const now = new Date('2026-06-15T10:00:00')
-const parse = (t: string) => parseExpenseCsv(t, DEFAULT_CATEGORIES, now)
+const parse = (t: string) => parseExpenseCsv(t, DEFAULT_CATEGORIES, 'INR', now)
 
 describe('parseCsv', () => {
   it('parses simple, quoted comma, escaped quote and newline in quotes', () => {
@@ -22,6 +22,12 @@ describe('parseCsv', () => {
 })
 
 describe('parseExpenseCsv', () => {
+  it('takes a missing payment method for card outside India', () => {
+    const csv = 'Date,Amount,Title\n2026-01-05,5,Coffee'
+    expect(parseExpenseCsv(csv, DEFAULT_CATEGORIES, 'USD', now).rows[0]?.input?.paymentMethod).toBe('card')
+    expect(parse(csv).rows[0]?.input?.paymentMethod).toBe('upi')
+  })
+
   it('applies defaults with a minimal header', () => {
     const { rows } = parse('date,amount,title\n2026-06-01,"451.5",Lunch')
     expect(rows[0]?.input).toMatchObject({

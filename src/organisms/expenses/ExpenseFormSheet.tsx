@@ -14,7 +14,7 @@ import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
 import { Switch } from '@/atoms/switch'
 import { Textarea } from '@/atoms/textarea'
-import { PAYMENT_METHODS } from '@/constants/payments'
+import { defaultPaymentMethod, PAYMENT_METHODS } from '@/constants/payments'
 import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
@@ -101,7 +101,7 @@ function shareMinor(total: string, people: string): number | null {
   return Math.round(t / Number(people))
 }
 
-function defaults(date: Date, paymentMethod: PaymentMethod = 'upi'): FormValues {
+function defaults(date: Date, paymentMethod: PaymentMethod): FormValues {
   return {
     amount: '',
     title: '',
@@ -132,7 +132,7 @@ export function ExpenseFormSheet() {
   const editing = Boolean(expense)
   const keepOpenRef = useRef(false)
 
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(new Date()) })
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(new Date(), defaultPaymentMethod(currency)) })
 
   useEffect(() => {
     if (!open) return
@@ -163,7 +163,8 @@ export function ExpenseFormSheet() {
       const latest = useDataStore
         .getState()
         .expenses.reduce<Expense | undefined>((a, e) => (!a || e.occurredAt > a.occurredAt ? e : a), undefined)
-      form.reset(defaults(defaultDate ?? new Date(), latest?.paymentMethod))
+      const method = latest?.paymentMethod ?? defaultPaymentMethod(useSettingsStore.getState().currency)
+      form.reset(defaults(defaultDate ?? new Date(), method))
     }
   }, [open, expense, defaultDate, form])
 
@@ -214,9 +215,8 @@ export function ExpenseFormSheet() {
     keepOpenRef.current = false
     if (keepOpen) {
       form.reset({
-        ...defaults(new Date(`${v.date}T${v.time}`)),
+        ...defaults(new Date(`${v.date}T${v.time}`), v.paymentMethod),
         categoryId: v.categoryId,
-        paymentMethod: v.paymentMethod,
       })
       form.setFocus('amount')
     } else {

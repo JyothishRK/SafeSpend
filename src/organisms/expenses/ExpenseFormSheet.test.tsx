@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
 import { ExpenseFormSheet } from './ExpenseFormSheet'
 
@@ -283,6 +284,15 @@ describe('ExpenseFormSheet', () => {
       renderSheet()
       await user.click(screen.getByRole('button', { name: /more details/i }))
       expect(screen.getByRole('button', { name: 'UPI' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('starts with card when the currency is not rupees', async () => {
+      useSettingsStore.setState({ currency: 'USD' })
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await userEvent.click(screen.getByRole('button', { name: /more details/i }))
+      expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute('aria-pressed', 'true')
+      useSettingsStore.setState({ currency: 'INR' })
     })
   })
 
