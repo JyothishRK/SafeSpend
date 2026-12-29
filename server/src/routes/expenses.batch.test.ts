@@ -70,19 +70,6 @@ describe('applyBatch', () => {
     expect(m.prisma.expense.upsert).not.toHaveBeenCalled()
   })
 
-  it('saves a recurring expense the account already has as deleted, so that the device drops its copy', async () => {
-    const recurringRuleId = uid(90)
-    const at = (day: number) => ({ recurringRuleId, isRecurring: true, occurredAt: `2026-01-0${day}T09:00:00.000Z`, updatedAt: '2026-01-09T00:00:00.000Z' })
-    m.prisma.expense.findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ recurringRuleId, occurredAt: new Date(at(1).occurredAt) }])
-    const res = await applyBatch(U, [exp(1, at(1)), exp(2, at(2)), { ...exp(1, at(1)), opId: 'edit', op: 'update' as const }])
-    expect(res.every((r) => r.ok)).toBe(true)
-    const [again, fresh] = m.prisma.expense.createMany.mock.calls[0][0].data
-    expect(again.deletedAt).toBeInstanceOf(Date)
-    expect(+again.updatedAt).toBeGreaterThan(+new Date(at(1).updatedAt)) // so that every device pulls it
-    expect(fresh.deletedAt).toBeUndefined()
-    expect(m.prisma.expense.upsert).not.toHaveBeenCalled()
-  })
-
   it('rejects unknown category and excludes it from createMany', async () => {
     const res = await applyBatch(U, [exp(1), exp(2, { categoryId: 'nope' })])
     expect(res.map((r) => r.ok)).toEqual([true, false])

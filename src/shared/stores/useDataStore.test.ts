@@ -58,6 +58,11 @@ describe('a new rule', () => {
       new Date(useDataStore.getState().addRecurringRule({ title, amount, categoryId, paymentMethod, frequency }).nextRunAt),
     )
     expect(firstDates).toEqual([new Date(2026, 6, 16, 9), new Date(2026, 6, 22, 9), new Date(2026, 7, 15, 9)])
+
+    const { recurringRules, updateRecurringRule } = useDataStore.getState()
+    const { id } = recurringRules.at(-1)!
+    updateRecurringRule(id, { frequency: 'daily' })
+    expect(new Date(useDataStore.getState().recurringRules.find((r) => r.id === id)!.nextRunAt)).toEqual(new Date(2026, 6, 16, 9))
   })
 })
 
