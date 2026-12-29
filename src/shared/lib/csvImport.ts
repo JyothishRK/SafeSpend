@@ -100,7 +100,7 @@ export function parseExpenseCsv(
     }
 
     const amountNum = Number(amountRaw.replace(/,/g, ''))
-    const minor = Number.isFinite(amountNum) ? toMinor(amountNum) : 0
+    const minor = Number.isFinite(amountNum) ? toMinor(amountNum, currency) : 0
     const problem = amountProblem(minor)
     if (problem) errors.push(problem)
     if (!title) errors.push('Missing title')

@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { env } from '../env.js'
+import { fromMajor, hasThreeDecimals, toMajor as major, toWire } from '../lib/amount.js'
 import { MAX_MINOR } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
@@ -12,11 +13,12 @@ import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
 import { isCurrency } from '../lib/currencies.js'
 import { settingsOf } from '../lib/settings.js'
+import { columnsOf, exact, summed } from '../lib/storedAmount.js'
 import { addDays, dayKey, isTimeZone, zonedInstant } from '../lib/zonedTime.js'
 import { mcpWritesPerHour } from '../middleware/limits.js'
 import { assertUniqueName, nextSortOrder } from '../routes/categories.js'
 import { expenseBody, toRow } from '../routes/expenses.js'
-import { categoriesOf, currencyOf, getOverview, getSummary, inDays, major, namesFrom, view, type ExpenseRow } from './data.js'
+import { categoriesOf, currencyOf, getOverview, getSummary, inDays, namesFrom, view, type ExpenseRow } from './data.js'
 
 const DUPLICATE_WINDOW_MS = 60_000
 const HOUR = 3_600_000
@@ -33,16 +35,20 @@ const day = z
   .refine((d) => d >= '2000-01-01' && d <= '2100-12-31', 'Choose a day between 2000 and 2100')
 const amount = z
   .number()
-  .min(0.01, 'Amount must be greater than 0')
+  .min(0.001, 'Amount must be greater than 0')
   .max(MAX_MINOR / 100, 'Amount must be 10,000,000,000 or less')
-  .describe('In main units of the account currency, such as 200 or 49.50')
+  .describe('In main units of the account currency, such as 200 or 49.50. Up to three decimals in BHD, JOD, KWD, LYD, OMR and TND')
 const title = z.string().trim().min(1, 'Title is empty').max(120)
 const note = z.string().max(500)
 const categoryName = z.string().max(60).describe('Category name, as list_categories gives it')
 const paymentMethod = z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other'])
 /** UPI is a payment system of India. */
 const usualMethod = (currency: string) => (currency === 'INR' ? 'upi' : 'card')
-const minor = (value: number) => Math.round(value * 100)
+/** What Claude gave in main units, as SafeSpend counts it. */
+function entered(value: number, currency: string) {
+  if (value < 0.01 && !hasThreeDecimals(currency)) throw invalid('Amount must be greater than 0')
+  return fromMajor(value, currency)
+}
 
 const reads = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
 /** Only adds something new. */
@@ -178,7 +184,7 @@ export function buildServer(userId: string) {
             orderBy: [{ occurredAt: 'desc' }, { id: 'desc' }],
             take: input.limit + 1,
           }),
-          prisma.expense.aggregate({ where, _sum: { amount: true }, _count: { _all: true } }),
+          prisma.expense.aggregate({ where, _sum: { amount: true, mils: true }, _count: { _all: true } }),
           currencyOf(userId),
         ])
         const shown = rows.slice(0, input.limit)
@@ -186,7 +192,7 @@ export function buildServer(userId: string) {
           from,
           to,
           currency,
-          total: major(Number(all._sum.amount ?? 0)),
+          total: major(summed(all._sum)),
           count: all._count._all,
           expenses: shown.map((e) => view(e, names, zone)),
           has_more: rows.length > input.limit,
@@ -276,20 +282,22 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const [zone, { category, names }] = await Promise.all([
+        const [zone, { category, names }, currency] = await Promise.all([
           zoneFor(userId, input.time_zone),
           findCategory(userId, input.category),
+          currencyOf(userId),
         ])
         const occurredAt = instantFor(input.date, zone)
         const body = expenseBody.parse({
           id: randomUUID(),
-          amount: minor(input.amount),
+          ...toWire(entered(input.amount, currency)),
           title: input.title,
           note: input.note,
           categoryId: category.id,
           occurredAt: occurredAt.toISOString(),
-          paymentMethod: input.payment_method ?? usualMethod(await currencyOf(userId)),
+          paymentMethod: input.payment_method ?? usualMethod(currency),
         })
+        const row = toRow(userId, body)
         const spentOn = dayKey(occurredAt, zone)
         const twin = input.allow_duplicate
           ? null
@@ -297,7 +305,8 @@ export function buildServer(userId: string) {
               where: {
                 userId,
                 deletedAt: null,
-                amount: body.amount,
+                amount: row.amount,
+                mils: row.mils,
                 title: body.title,
                 categoryId: body.categoryId,
                 paymentMethod: body.paymentMethod,
@@ -309,7 +318,7 @@ export function buildServer(userId: string) {
           countWrite(userId)
           await assertRoom(userId, 'expense')
         }
-        const saved = twin ?? (await prisma.expense.create({ data: toRow(userId, body) }))
+        const saved = twin ?? (await prisma.expense.create({ data: row }))
         return {
           saved: !twin,
           ...(twin && { message: 'This looks like a repeat of an expense saved in the last minute, so it was not added again.' }),
@@ -373,22 +382,23 @@ export function buildServer(userId: string) {
         if (input.first_date > addDays(today, 366)) throw invalid('"first_date" must be within a year')
         const { category, names } = await findCategory(userId, input.category)
         await assertRoom(userId, 'recurringRule')
+        // The hourly job counts on by the account's calendar, so the first day is on it too.
+        const { currency, timeZone: home } = await settingsOf(userId)
+        const cost = columnsOf(entered(input.amount, currency))
         const active = await prisma.recurringRule.findMany({ where: { userId, deletedAt: null }, take: 101 })
         if (active.length >= 100) throw invalid('An account can have at most 100 recurring expenses')
         const twin = active.find(
-          (r) => r.title.toLowerCase() === input.title.toLowerCase() && r.amount === minor(input.amount) && r.frequency === input.frequency,
+          (r) => r.title.toLowerCase() === input.title.toLowerCase() && r.amount === cost.amount && r.mils === cost.mils && r.frequency === input.frequency,
         )
         if (twin) {
           return { saved: false, message: 'The same recurring expense already exists.', recurring: ruleView(twin, names, zone) }
         }
         countWrite(userId)
-        // The hourly job counts on by the account's calendar, so the first day is on it too.
-        const { currency, timeZone: home } = await settingsOf(userId)
         const nextRunAt = zonedInstant(input.first_date, home, 9)
         const rule = await prisma.recurringRule.create({
           data: {
             userId,
-            amount: minor(input.amount),
+            ...cost,
             title: input.title,
             note: input.note ?? null,
             categoryId: category.id,
@@ -426,13 +436,14 @@ export function buildServer(userId: string) {
       run(async () => {
         const zone = await zoneFor(userId, input.time_zone)
         const month = input.month ?? dayKey(new Date(), zone).slice(0, 7)
+        const budget = entered(input.amount, await currencyOf(userId))
         countWrite(userId)
         await prisma.budget.upsert({
           where: { userId_month: { userId, month } },
-          create: { userId, month, amount: minor(input.amount) },
-          update: { amount: minor(input.amount) },
+          create: { userId, month, ...columnsOf(budget) },
+          update: columnsOf(budget),
         })
-        return { saved: true, month, budget: input.amount, ...(await standing(userId, zone)) }
+        return { saved: true, month, budget: major(budget), ...(await standing(userId, zone)) }
       }),
   )
 
@@ -490,7 +501,7 @@ export function buildServer(userId: string) {
         if (!old) throw new HttpError('NOT_FOUND', 'Expense not found')
         const { category, names } = await findCategory(userId, input.category)
         const data = {
-          ...(input.amount !== undefined && { amount: minor(input.amount) }),
+          ...(input.amount !== undefined && columnsOf(entered(input.amount, await currencyOf(userId)))),
           ...(input.title !== undefined && { title: input.title }),
           ...(input.category !== undefined && { categoryId: category.id }),
           ...(input.date !== undefined && input.date !== dayKey(old.occurredAt, zone) && { occurredAt: instantFor(input.date, zone) }),
@@ -563,6 +574,7 @@ interface Rule {
   id: string
   title: string
   amount: number
+  mils: number
   categoryId: string
   frequency: string
   interval: number
@@ -573,7 +585,7 @@ function ruleView(r: Rule, names: Map<string, string>, zone: string) {
   return {
     id: r.id,
     title: r.title,
-    amount: major(r.amount),
+    amount: major(exact(r)),
     category: names.get(r.categoryId) ?? 'Others',
     frequency: r.frequency,
     every: r.interval,

@@ -1,17 +1,19 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, boundedArray, dueAt, idText, MAX_MINOR, styleText, uuidText } from '../lib/bounded.js'
+import { boundedArray, dueAt, idText, MAX_MINOR, styleText, uuidText } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
 import { dayOfMonthAt } from '../lib/recurring.js'
 import { settingsOf } from '../lib/settings.js'
+import { amountFields, storedAmount, type StoredAmount } from '../lib/storedAmount.js'
 import { requireAuth } from '../middleware/auth.js'
+import { saveBudget } from './budget.js'
 
 export const expenseBody = z.object({
   id: uuidText,
-  amount: amountMinor,
+  ...amountFields,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
   categoryId: idText,
@@ -51,11 +53,11 @@ export async function assertCategory(userId: string, categoryId: string) {
   }
 }
 
-export function toRow(userId: string, e: z.infer<typeof expenseBody>) {
+export function toRow(userId: string, e: z.infer<typeof expenseBody>, before?: StoredAmount) {
   return {
     id: e.id,
     userId,
-    amount: e.amount,
+    ...storedAmount(e, before),
     title: e.title,
     note: e.note ?? null,
     categoryId: e.categoryId,
@@ -154,12 +156,12 @@ const categoryPayload = z.object({
 
 const budgetPayload = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),
-  amount: amountMinor,
+  ...amountFields,
 })
 
 const recurringPayload = z.object({
   id: uuidText,
-  amount: amountMinor,
+  ...amountFields,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
   categoryId: idText,
@@ -176,12 +178,12 @@ const recurringPayload = z.object({
   updatedAt: z.string().datetime().optional(),
 })
 
-async function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
+async function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>, before?: StoredAmount) {
   const nextRunAt = new Date(r.nextRunAt)
   return {
     id: r.id,
     userId,
-    amount: r.amount,
+    ...storedAmount(r, before),
     title: r.title,
     note: r.note ?? null,
     categoryId: r.categoryId,
@@ -202,7 +204,7 @@ async function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
 
 type BatchOp = z.infer<typeof batchSchema>['operations'][number]
 type BatchResult = { opId: string; ok: boolean; error?: string }
-type Known = { id: string; userId: string; updatedAt: Date }
+type Known = StoredAmount & { id: string; userId: string; updatedAt: Date }
 
 /** What the app may see of a failure. A database message can name tables and values. */
 function reasonOf(err: unknown): string {
@@ -227,7 +229,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
   const loadExpenses = () =>
     prisma.expense.findMany({
       where: { id: { in: expenseIds } },
-      select: { id: true, userId: true, updatedAt: true },
+      select: { id: true, userId: true, updatedAt: true, amount: true, mils: true },
     })
 
   // Preload once; not filtered by userId on rows so cross-user id conflicts are still detected.
@@ -236,7 +238,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
     loadExpenses(),
     prisma.recurringRule.findMany({
       where: { id: { in: ruleIds } },
-      select: { id: true, userId: true, updatedAt: true },
+      select: { id: true, userId: true, updatedAt: true, amount: true, mils: true },
     }),
   ])
   const liveCats = new Set<string>(cats.map((c) => c.id))
@@ -275,19 +277,19 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
         if (!existing) {
           const row = toRow(userId, e)
           pendingCreates.push({ i, opId: op.opId, row })
-          expById.set(e.id, { id: e.id, userId, updatedAt: row.updatedAt ?? new Date() })
+          expById.set(e.id, { ...row, updatedAt: row.updatedAt ?? new Date() })
           continue
         }
         await flush()
         // Last-write-wins on updatedAt
         if (e.updatedAt && new Date(e.updatedAt) >= existing.updatedAt) {
-          const row = toRow(userId, e)
+          const row = toRow(userId, e, existing)
           await prisma.expense.upsert({
             where: { id: e.id },
             create: row,
             update: { ...row, deletedAt: null },
           })
-          expById.set(e.id, { id: e.id, userId, updatedAt: row.updatedAt ?? new Date() })
+          expById.set(e.id, { ...row, updatedAt: row.updatedAt ?? new Date() })
         }
       } else {
         await flush()
@@ -335,23 +337,19 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
             const existing = ruleById.get(r.id)
             if (existing && existing.userId !== userId) throw new Error('id conflict')
             if (!existing || (r.updatedAt && new Date(r.updatedAt) >= existing.updatedAt)) {
-              const row = await toRuleRow(userId, r)
+              const row = await toRuleRow(userId, r, existing)
               if (!existing) await assertRoom(userId, 'recurringRule')
               await prisma.recurringRule.upsert({
                 where: { id: r.id },
                 create: row,
                 update: { ...row, deletedAt: null },
               })
-              ruleById.set(r.id, { id: r.id, userId, updatedAt: row.updatedAt ?? new Date() })
+              ruleById.set(r.id, { ...row, updatedAt: row.updatedAt ?? new Date() })
             }
           }
         } else {
           const b = budgetPayload.parse(op.payload)
-          await prisma.budget.upsert({
-            where: { userId_month: { userId, month: b.month } },
-            create: { ...b, userId },
-            update: { amount: b.amount },
-          })
+          await saveBudget(userId, b)
         }
       }
       results[i] = { opId: op.opId, ok: true }
@@ -385,7 +383,7 @@ expensesRouter.put('/:id', async (req, res) => {
   await assertCategory(req.userId, input.categoryId)
   const expense = await prisma.expense.update({
     where: { id: existing.id },
-    data: toRow(req.userId, input),
+    data: toRow(req.userId, input, existing),
   })
   ok(res, { expense })
 })

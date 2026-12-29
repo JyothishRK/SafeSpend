@@ -20,7 +20,7 @@ import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
 import { SPRING_SNAPPY } from '@/shared/lib/motion'
 import { fitText } from '@/shared/lib/fitText'
-import { amountProblem, currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, formatMoney, hasThreeDecimals, toMajorString, toMinor } from '@/shared/lib/money'
 import { suggestExpenses, type ExpenseSuggestion } from '@/shared/lib/suggest'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
@@ -33,31 +33,31 @@ const MAX_INTERVAL = 12
 const INTERVAL_ERROR = `Enter a whole number from 1 to ${MAX_INTERVAL}`
 const validInterval = (v: string) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= MAX_INTERVAL
 
-const schema = z
-  .object({
-    amount: z
-      .string()
-      .min(1, 'Enter an amount')
-      .superRefine((v, ctx) => {
-        const problem = v && amountProblem(toMinor(v))
-        if (problem) ctx.addIssue({ code: 'custom', message: problem })
-      }),
-    title: z.string().trim().min(1, 'Give it a short title'),
-    categoryId: z.string().min(1, 'Pick a category'),
-    date: z.string().min(1, 'Pick a date'),
-    time: z.string().min(1, 'Pick a time'),
-    note: z.string(),
-    paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
-    merchant: z.string(),
-    location: z.string(),
-    isRecurring: z.boolean(),
-    recurringFrequency: z.enum(['daily', 'weekly', 'monthly']),
-    recurringInterval: z.string(),
-    isSplit: z.boolean(),
-    splitTotal: z.string(),
-    splitPeople: z.string(),
-  })
-  .superRefine((v, ctx) => {
+const baseSchema = z.object({
+  amount: z.string().min(1, 'Enter an amount'),
+  title: z.string().trim().min(1, 'Give it a short title'),
+  categoryId: z.string().min(1, 'Pick a category'),
+  date: z.string().min(1, 'Pick a date'),
+  time: z.string().min(1, 'Pick a time'),
+  note: z.string(),
+  paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
+  merchant: z.string(),
+  location: z.string(),
+  isRecurring: z.boolean(),
+  recurringFrequency: z.enum(['daily', 'weekly', 'monthly']),
+  recurringInterval: z.string(),
+  isSplit: z.boolean(),
+  splitTotal: z.string(),
+  splitPeople: z.string(),
+})
+
+type FormValues = z.infer<typeof baseSchema>
+
+/** The amount's own validity depends on the account's currency (a third decimal in some). */
+function makeSchema(currency: string) {
+  return baseSchema.superRefine((v, ctx) => {
+    const problem = v.amount && amountProblem(toMinor(v.amount, currency))
+    if (problem) ctx.addIssue({ code: 'custom', message: problem, path: ['amount'] })
     if (v.isSplit) {
       if (!(Number.parseFloat(v.splitTotal) > 0)) {
         ctx.addIssue({ code: 'custom', message: 'Enter the total bill', path: ['splitTotal'] })
@@ -74,8 +74,7 @@ const schema = z
       ctx.addIssue({ code: 'custom', message: "Future dates aren't allowed", path: ['time'] })
     }
   })
-
-type FormValues = z.infer<typeof schema>
+}
 
 // Hairline form rows: label left, borderless value right.
 const ROW = 'flex min-h-12 items-center gap-3 border-b border-border transition-colors focus-within:border-ring'
@@ -96,8 +95,8 @@ const INTERVAL_UNIT: Record<RecurringFrequency, string> = {
 const SPLIT_NOTE = /^Split: \D*([\d,.]+) \/ (\d+)(?: · ([\s\S]*))?$/
 
 /** Your share of a bill in minor units, or null while the split fields are incomplete. */
-function shareMinor(total: string, people: string): number | null {
-  const t = toMinor(total)
+function shareMinor(total: string, people: string, currency: string): number | null {
+  const t = toMinor(total, currency)
   if (!(t > 0) || !/^\d+$/.test(people) || Number(people) < 2) return null
   return Math.round(t / Number(people))
 }
@@ -133,7 +132,10 @@ export function ExpenseFormSheet() {
   const editing = Boolean(expense)
   const keepOpenRef = useRef(false)
 
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(new Date(), defaultPaymentMethod(currency)) })
+  const form = useForm<FormValues>({
+    resolver: zodResolver(useMemo(() => makeSchema(currency), [currency])),
+    defaultValues: defaults(new Date(), defaultPaymentMethod(currency)),
+  })
 
   useEffect(() => {
     if (!open) return
@@ -142,7 +144,7 @@ export function ExpenseFormSheet() {
       const d = new Date(expense.occurredAt)
       const m = SPLIT_NOTE.exec(expense.note ?? '')
       form.reset({
-        amount: toMajorString(expense.amount),
+        amount: toMajorString(expense.amount, currency),
         title: expense.title,
         categoryId: expense.categoryId,
         date: format(d, 'yyyy-MM-dd'),
@@ -167,24 +169,24 @@ export function ExpenseFormSheet() {
       const method = latest?.paymentMethod ?? defaultPaymentMethod(useSettingsStore.getState().currency)
       form.reset(defaults(defaultDate ?? new Date(), method))
     }
-  }, [open, expense, defaultDate, form])
+  }, [open, expense, defaultDate, form, currency])
 
   const [isSplit, splitTotal, splitPeople] = form.watch(['isSplit', 'splitTotal', 'splitPeople'])
 
   useEffect(() => {
     if (!isSplit) return
-    const share = shareMinor(splitTotal, splitPeople)
-    const next = share === null ? '' : toMajorString(share)
+    const share = shareMinor(splitTotal, splitPeople, currency)
+    const next = share === null ? '' : toMajorString(share, currency)
     if (form.getValues('amount') !== next) form.setValue('amount', next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
-  }, [isSplit, splitTotal, splitPeople, form])
+  }, [isSplit, splitTotal, splitPeople, form, currency])
 
   const onSubmit = (v: FormValues) => {
-    const share = v.isSplit ? shareMinor(v.splitTotal, v.splitPeople) : null
+    const share = v.isSplit ? shareMinor(v.splitTotal, v.splitPeople, currency) : null
     const splitPrefix = v.isSplit
-      ? `Split: ${currencySymbol(currency)}${(toMinor(v.splitTotal) / 100).toFixed(2)} / ${Number(v.splitPeople)}`
+      ? `Split: ${currencySymbol(currency)}${(toMinor(v.splitTotal, currency) / 100).toFixed(hasThreeDecimals(currency) ? 3 : 2)} / ${Number(v.splitPeople)}`
       : ''
     const input = {
-      amount: share ?? toMinor(v.amount),
+      amount: share ?? toMinor(v.amount, currency),
       title: v.title.trim(),
       categoryId: v.categoryId,
       occurredAt: new Date(`${v.date}T${v.time}`).toISOString(),
@@ -229,6 +231,7 @@ export function ExpenseFormSheet() {
       useDataStore.getState().expenses,
       useDataStore.getState().budgets[monthKey(now)]?.amount,
       now,
+      currency,
     )
     toast(
       summary.status === 'over'
@@ -266,7 +269,7 @@ export function ExpenseFormSheet() {
     form.setValue('merchant', s.merchant ?? '', opts)
     // Never overwrite a typed amount, and split bills compute their own.
     if (!form.getValues('isSplit') && !form.getValues('amount')) {
-      form.setValue('amount', toMajorString(s.amount), opts)
+      form.setValue('amount', toMajorString(s.amount, currency), opts)
     }
   }
   const tap = reduceMotion ? undefined : { scale: 0.97 }
@@ -299,7 +302,7 @@ export function ExpenseFormSheet() {
                 id="amount"
                 type="number"
                 inputMode="decimal"
-                step="0.01"
+                step={hasThreeDecimals(currency) ? '0.001' : '0.01'}
                 min="0"
                 readOnly={isSplit}
                 placeholder="0"
@@ -526,7 +529,7 @@ export function ExpenseFormSheet() {
                           id="splitTotal"
                           type="number"
                           inputMode="decimal"
-                          step="0.01"
+                          step={hasThreeDecimals(currency) ? '0.001' : '0.01'}
                           min="0"
                           className={cn(FIELD, 'tnum')}
                           {...form.register('splitTotal')}

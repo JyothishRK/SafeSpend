@@ -6,6 +6,7 @@
  * is online AND authenticated AND remote mode is active. In local/guest mode
  * it is dormant — the queue simply accumulates until an account exists.
  */
+import { toWire } from '@/shared/lib/amount'
 import { isApiEnabled } from '@/shared/services/api/client'
 import { isMaintenance, subscribeMaintenance } from '@/shared/services/maintenance'
 import { syncApi } from '@/shared/services/api/endpoints'
@@ -84,13 +85,27 @@ function flashSynced() {
 /** Keep each request well under the server's per-batch cap and request timeout. */
 const PUSH_CHUNK = 25
 
+/**
+ * The app keeps one `amount` number, which can carry a third decimal as a tenth of a minor unit
+ * (125.5). The wire format the server expects is the whole minor units plus the full thousandths,
+ * so that a server from before the third decimal, reading `amount` alone, still gets the right value.
+ */
+function toWirePayload(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object' || typeof (payload as { amount?: unknown }).amount !== 'number') {
+    return payload
+  }
+  return { ...payload, ...toWire((payload as { amount: number }).amount) }
+}
+
 async function pushOutbox(): Promise<void> {
   const { outbox, clearOutbox, parkOutbox } = useDataStore.getState()
   const pending = outbox.filter((o) => o.status !== 'parked')
 
   // Sequential: ops are order-dependent. A throw leaves the remaining chunks queued.
   for (let i = 0; i < pending.length; i += PUSH_CHUNK) {
-    const results = await syncApi.pushBatch(pending.slice(i, i + PUSH_CHUNK))
+    const results = await syncApi.pushBatch(
+      pending.slice(i, i + PUSH_CHUNK).map((op) => ({ ...op, payload: toWirePayload(op.payload) })),
+    )
     const done: string[] = []
     // Grouped by reason so Sync issues can explain each parked op.
     const poisoned = new Map<string, string[]>()

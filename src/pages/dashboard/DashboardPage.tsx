@@ -56,7 +56,10 @@ export default function DashboardPage() {
   const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
   const [budgetOpen, setBudgetOpen] = useState(false)
 
-  const summary = useMemo(() => getBudgetSummary(expenses, budget, now), [expenses, budget, now])
+  const summary = useMemo(
+    () => getBudgetSummary(expenses, budget, now, currency),
+    [expenses, budget, now, currency],
+  )
   const todayExpenses = useMemo(
     () =>
       expenses
