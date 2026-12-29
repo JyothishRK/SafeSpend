@@ -5,7 +5,7 @@ import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
 import { localMonthKey, monthKey, monthLabel } from '@/shared/lib/dates'
-import { currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { cn } from '@/shared/lib/cn'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
@@ -35,6 +35,7 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
   }, [open, current])
 
   const minor = toMinor(value)
+  const problem = amountProblem(minor)
   const perDay = minor > 0 ? Math.floor(minor / getDaysInMonth(new Date())) : 0
 
   const history = Object.values(budgets)
@@ -51,7 +52,7 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
   const save = (e: React.FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (minor <= 0) return
+    if (problem) return
     setBudget(currentMonth, minor)
     toast(`Budget for ${monthLabel(currentMonth)} updated`, 'success')
     onOpenChange(false)
@@ -83,12 +84,12 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
             <p className="tnum mt-2 h-4 text-[12px] font-medium text-muted-foreground">
               {perDay > 0 && `≈ ${formatMoney(perDay, currency)} per day`}
             </p>
-            {touched && minor <= 0 && (
-              <p className="text-[12px] text-destructive">Enter an amount greater than 0</p>
+            {(touched || minor > 0) && problem && (
+              <p role="alert" className="text-[12px] text-destructive">{problem}</p>
             )}
           </div>
 
-          <Button type="submit" size="lg" className="h-12 w-full" disabled={minor <= 0}>
+          <Button type="submit" size="lg" className="h-12 w-full" disabled={problem !== null}>
             Save budget
           </Button>
 

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
+  amountProblem,
   currencySymbol,
   formatMoney,
   formatSignedMoney,
+  MAX_MINOR,
   toMajorString,
   toMinor,
 } from '@/shared/lib/money'
@@ -131,5 +133,14 @@ describe('toMajorString', () => {
 describe('toMinor / toMajorString round trip', () => {
   it('round-trips a typical decimal amount', () => {
     expect(toMajorString(toMinor('42.75'))).toBe('42.75')
+  })
+})
+
+describe('amountProblem', () => {
+  it('names the limit of what the server can hold', () => {
+    expect(amountProblem(MAX_MINOR)).toBeNull()
+    expect(amountProblem(toMinor('25000000'))).toBe('Amount must be 21,474,836 or less')
+    expect(amountProblem(0)).toBe('Amount must be greater than 0')
+    expect(amountProblem(NaN)).toBe('Amount must be greater than 0')
   })
 })

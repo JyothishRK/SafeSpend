@@ -6,7 +6,7 @@ import { getDaysInMonth } from 'date-fns'
 import { defaultBudgetMinor } from '@/constants/currencies'
 import { CurrencySelect } from '@/molecules/CurrencySelect'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
-import { currencySymbol, formatMoney, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, formatMoney, toMinor } from '@/shared/lib/money'
 import { scheduleSync } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -30,6 +30,7 @@ export default function BudgetSetupPage() {
   if (hasBudget) return <Navigate to="/" replace />
 
   const minor = toMinor(value)
+  const problem = amountProblem(minor)
   const symbol = currencySymbol(currency)
   const startWith = defaultBudgetMinor(currency)
   const perDay = minor > 0 ? Math.floor(minor / getDaysInMonth(new Date())) : 0
@@ -37,7 +38,7 @@ export default function BudgetSetupPage() {
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (minor <= 0) return
+    if (problem) return
     setBudget(monthKey(new Date()), minor)
     navigate('/', { replace: true })
   }
@@ -81,10 +82,10 @@ export default function BudgetSetupPage() {
         <p className="tnum mt-3 h-5 text-center text-[13px] font-medium text-muted-foreground">
           {perDay > 0 && `That's about ${formatMoney(perDay, currency)} per day`}
         </p>
-        {touched && minor <= 0 && (
-          <p className="text-center text-[12px] text-destructive">Enter an amount greater than 0</p>
+        {(touched || minor > 0) && problem && (
+          <p role="alert" className="text-center text-[12px] text-destructive">{problem}</p>
         )}
-        <Button type="submit" size="lg" className="mt-6 h-12 w-full" disabled={minor <= 0}>
+        <Button type="submit" size="lg" className="mt-6 h-12 w-full" disabled={problem !== null}>
           Start tracking
         </Button>
         <button

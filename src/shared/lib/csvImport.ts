@@ -2,7 +2,7 @@ import { isSameDay, isValid, parseISO } from 'date-fns'
 import { FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import { PAYMENT_METHODS } from '@/constants/payments'
 import { localDayKey } from '@/shared/lib/dates'
-import { toMinor } from '@/shared/lib/money'
+import { amountProblem, toMinor } from '@/shared/lib/money'
 import type { ExpenseInput } from '@/shared/stores/useDataStore'
 import type { Category, Expense, PaymentMethod } from '@/types'
 
@@ -100,9 +100,8 @@ export function parseExpenseCsv(
 
     const amountNum = Number(amountRaw.replace(/,/g, ''))
     const minor = Number.isFinite(amountNum) ? toMinor(amountNum) : 0
-    if (amountRaw === '' || minor <= 0) {
-      errors.push('Amount must be greater than 0')
-    }
+    const problem = amountProblem(minor)
+    if (problem) errors.push(problem)
     if (!title) errors.push('Missing title')
 
     const catKey = cell('category').toLowerCase()

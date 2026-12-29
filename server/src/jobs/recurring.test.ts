@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { dayKey } from '../lib/zonedTime.js'
 
 type Rule = { id: string; userId: string; categoryId: string; nextRunAt: Date; active: boolean; frequency: string; interval: number }
 const db = vi.hoisted(() => ({ rules: [] as Rule[], created: [] as string[], broken: '' }))
 
+vi.mock('../env.js', () => ({ env: { timeZone: 'Asia/Kolkata' } }))
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     recurringRule: {
-      findMany: async ({ where, take }: { where: { nextRunAt: { lte: Date }; id: { notIn: string[] } }; take: number }) =>
+      findMany: async ({ where, take }: { where: { nextRunAt: { gte: Date; lte: Date }; id: { notIn: string[] }; userId: { notIn: string[] } }; take: number }) =>
         db.rules
-          .filter((r) => r.active && r.nextRunAt <= where.nextRunAt.lte && !where.id.notIn.includes(r.id))
+          .filter((r) => r.active && r.nextRunAt >= where.nextRunAt.gte && r.nextRunAt <= where.nextRunAt.lte && !where.id.notIn.includes(r.id) && !where.userId.notIn.includes(r.userId))
           .sort((a, b) => +a.nextRunAt - +b.nextRunAt)
           .slice(0, take)
-          .map((r) => ({ ...r })),
+          .map((r) => ({ ...r, user: { timeZone: null } })),
       update: async ({ where, data }: { where: { id: string }; data: Partial<Rule> }) => Object.assign(db.rules.find((r) => r.id === where.id)!, data),
     },
     category: { findUnique: async ({ where }: { where: { userId_id: { userId: string; id: string } } }) => (where.userId_id.id === 'gone' || where.userId_id.userId === 'other' ? null : { deletedAt: null }) },
@@ -48,6 +50,25 @@ describe('processRecurringRules', () => {
     const made = await processRecurringRules()
     expect(made).toBeGreaterThanOrEqual(8)
     expect(made).toBeLessThanOrEqual(9)
+  })
+  it('is not held up by rules dated centuries ago', async () => {
+    db.rules = [rule('ancient', { frequency: 'daily', nextRunAt: new Date('0001-01-01T09:00:00Z') }), rule('early', { frequency: 'daily', nextRunAt: new Date('2000-01-01T09:00:00Z') }), rule('mine')]
+    const start = performance.now()
+    await processRecurringRules()
+    expect(performance.now() - start).toBeLessThan(1000)
+    expect(db.created).toContain('mine')
+    expect(db.created).not.toContain('ancient')
+  })
+  it("does not let some accounts' many rules use up the run", async () => {
+    const many = Array.from({ length: 30 * 200 }, (_, i) => rule(`m${i}`, { userId: `busy${i % 30}`, frequency: 'daily', nextRunAt: hoursAgo(24 * 60) }))
+    db.rules = [...many, rule('mine')]
+    await processRecurringRules()
+    expect(db.created).toContain('mine')
+  })
+  it('saves the day of the month with a rule that has none', async () => {
+    db.rules = [rule('web', { nextRunAt: hoursAgo(1) })]
+    await processRecurringRules()
+    expect(db.rules[0]).toHaveProperty('dayOfMonth', Number(dayKey(hoursAgo(1), 'Asia/Kolkata').slice(8)))
   })
   it('records each missed occurrence, and goes on after a rule that fails', async () => {
     db.rules = [rule('bad', { nextRunAt: hoursAgo(90) }), rule('daily', { frequency: 'daily', nextRunAt: hoursAgo(49) })]

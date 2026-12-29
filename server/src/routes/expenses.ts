@@ -1,10 +1,12 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, boundedArray, idText, styleText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, styleText } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
+import { dayOfMonthAt } from '../lib/recurring.js'
+import { settingsOf } from '../lib/settings.js'
 import { requireAuth } from '../middleware/auth.js'
 
 export const expenseBody = z.object({
@@ -166,17 +168,15 @@ const recurringPayload = z.object({
   interval: z.number().int().min(1).max(12).default(1),
   dayOfWeek: z.number().int().min(0).max(6).nullish(),
   dayOfMonth: z.number().int().min(1).max(31).nullish(),
-  nextRunAt: z
-    .string()
-    .datetime()
-    .refine((v) => v >= '2000', 'Invalid next date'),
+  nextRunAt: dueAt,
   lastRunAt: z.string().datetime().nullish(),
   active: z.boolean().default(true),
   createdAt: z.string().datetime().optional(),
   updatedAt: z.string().datetime().optional(),
 })
 
-function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
+async function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
+  const nextRunAt = new Date(r.nextRunAt)
   return {
     id: r.id,
     userId,
@@ -189,8 +189,10 @@ function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
     frequency: r.frequency,
     interval: r.interval,
     dayOfWeek: r.dayOfWeek ?? null,
-    dayOfMonth: r.dayOfMonth ?? null,
-    nextRunAt: new Date(r.nextRunAt),
+    // Earlier app versions leave it out.
+    dayOfMonth:
+      r.dayOfMonth ?? (r.frequency === 'monthly' ? dayOfMonthAt(nextRunAt, (await settingsOf(userId)).timeZone) : null),
+    nextRunAt,
     lastRunAt: r.lastRunAt ? new Date(r.lastRunAt) : null,
     active: r.active,
     ...(r.updatedAt && { updatedAt: new Date(r.updatedAt) }),
@@ -332,7 +334,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
             const existing = ruleById.get(r.id)
             if (existing && existing.userId !== userId) throw new Error('id conflict')
             if (!existing || (r.updatedAt && new Date(r.updatedAt) >= existing.updatedAt)) {
-              const row = toRuleRow(userId, r)
+              const row = await toRuleRow(userId, r)
               if (!existing) await assertRoom(userId, 'recurringRule')
               await prisma.recurringRule.upsert({
                 where: { id: r.id },

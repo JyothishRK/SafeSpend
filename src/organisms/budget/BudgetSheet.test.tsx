@@ -12,7 +12,7 @@ describe('BudgetSheet', () => {
   it('save button is disabled while the amount is 0, and no inline error shows before any submit attempt', () => {
     render(<BudgetSheet open onOpenChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: 'Save budget' })).toBeDisabled()
-    expect(screen.queryByText('Enter an amount greater than 0')).not.toBeInTheDocument()
+    expect(screen.queryByText('Amount must be greater than 0')).not.toBeInTheDocument()
   })
 
   it('shows the inline error only after a submit attempt with an empty amount', () => {
@@ -20,7 +20,15 @@ describe('BudgetSheet', () => {
     // Submitting via the form directly (not a click) — the button is disabled
     // by the same `minor <= 0` condition the touched-state error also checks.
     fireEvent.submit(screen.getByRole('button', { name: 'Save budget' }).closest('form')!)
-    expect(screen.getByText('Enter an amount greater than 0')).toBeInTheDocument()
+    expect(screen.getByText('Amount must be greater than 0')).toBeInTheDocument()
+  })
+
+  it('refuses an amount that the server cannot store', async () => {
+    const user = userEvent.setup()
+    render(<BudgetSheet open onOpenChange={vi.fn()} />)
+    await user.type(screen.getByRole('spinbutton'), '25000000')
+    expect(screen.getByRole('alert')).toHaveTextContent('Amount must be 21,474,836 or less')
+    expect(screen.getByRole('button', { name: 'Save budget' })).toBeDisabled()
   })
 
   it('entering a valid amount enables Save and calls setBudget on submit', async () => {

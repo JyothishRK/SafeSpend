@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { amountMinor, boundedArray, idText, styleText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, styleText } from '../lib/bounded.js'
 import { currencyForZone, isCurrency } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
@@ -10,6 +10,7 @@ import { checkLogin, hashPassword } from '../lib/password.js'
 import { canSendMail, sendMail } from '../lib/mail.js'
 import { prisma } from '../lib/prisma.js'
 import { QUOTAS } from '../lib/quota.js'
+import { dayOfMonthAt } from '../lib/recurring.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
 import { isTimeZone } from '../lib/zonedTime.js'
@@ -28,17 +29,18 @@ const credentials = {
   password: z.string().min(8).max(200),
 }
 
-/** As the browser reports it. One that this server does not know is left out: it must not stop a sign-up. */
-export const deviceTimeZone = z.string().max(64).refine(isTimeZone).optional().catch(undefined)
+/** As the browser reports it. One that this server does not know becomes null: it must not stop a sign-up. */
+const reportedZone = z.string().max(64).refine(isTimeZone).nullish().catch(null)
 
 export const registerSchema = z.object({
   ...credentials,
-  timeZone: deviceTimeZone,
+  timeZone: reportedZone,
   /** What a guest already used. Otherwise it follows from the time zone. */
   currency: z.string().refine(isCurrency, 'Unknown currency').optional(),
 })
 const loginSchema = z.object({ email: credentials.email, password: z.string().min(1).max(200) })
 
+const PAYMENT_METHODS = ['cash', 'upi', 'card', 'netbanking', 'wallet', 'other'] as const
 /** Guest entries were never limited in length. One long note must not stop someone from opening an account. */
 const cut = (max: number) => z.string().transform((s) => s.slice(0, max))
 
@@ -51,7 +53,7 @@ const snapshotSchema = z.object({
       note: cut(500).optional(),
       categoryId: idText,
       occurredAt: z.string().datetime(),
-      paymentMethod: styleText,
+      paymentMethod: z.enum(PAYMENT_METHODS).catch('other'),
       merchant: cut(120).optional(),
       location: cut(120).optional(),
       isRecurring: z.boolean(),
@@ -83,13 +85,13 @@ const snapshotSchema = z.object({
         title: cut(120).pipe(z.string().min(1)),
         note: cut(500).optional(),
         categoryId: idText,
-        paymentMethod: styleText,
+        paymentMethod: z.enum(PAYMENT_METHODS).catch('other'),
         merchant: cut(120).optional(),
         frequency: z.enum(['daily', 'weekly', 'monthly']),
         interval: z.number().int().min(1).max(12),
         dayOfWeek: z.number().int().min(0).max(6).optional(),
         dayOfMonth: z.number().int().min(1).max(31).optional(),
-        nextRunAt: z.string().datetime(),
+        nextRunAt: dueAt,
         lastRunAt: z.string().datetime().optional(),
         active: z.boolean(),
         createdAt: z.string().datetime(),
@@ -173,7 +175,7 @@ export async function createUser(input: z.infer<typeof registerSchema>, db: Pris
       passwordHash: await hashPassword(input.password),
       timeZone: input.timeZone,
       // An app version from before this sends neither, and shows rupees: the database's default.
-      currency: input.currency ?? (input.timeZone && currencyForZone(input.timeZone)),
+      currency: input.currency ?? (input.timeZone === undefined ? undefined : currencyForZone(input.timeZone ?? undefined)),
       notificationSettings: { create: {} },
     },
   })
@@ -222,6 +224,9 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
       data: validRules.map((r) => ({
         ...r,
         userId: created.id,
+        dayOfMonth:
+          r.dayOfMonth ??
+          (r.frequency === 'monthly' ? dayOfMonthAt(new Date(r.nextRunAt), created.timeZone ?? env.timeZone) : null),
         nextRunAt: new Date(r.nextRunAt),
         lastRunAt: r.lastRunAt ? new Date(r.lastRunAt) : null,
         createdAt: new Date(r.createdAt),

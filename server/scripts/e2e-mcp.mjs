@@ -226,6 +226,18 @@ assert.equal((await patch({ timeZone: 'Mars/Base' })).timeZone, 'Europe/London',
 assert.equal((await call('get_overview')).currency, 'INR', 'an app version that sends no zone stays in rupees')
 const csv = await (await fetch(`${BASE}/api/v1/export`, { headers: theirApp })).text()
 assert.match(csv, /^Date,Time/)
+assert.equal((await fetch(`${BASE}/api/v1/export?from=0001-01-01`, { headers: theirApp })).status, 400)
+await theirs('update_settings', { time_zone: 'Australia/Sydney' })
+const [year, month] = new Date().toISOString().split('-').map(Number)
+const firstOfNext = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
+assert.equal((await theirs('add_recurring_expense', { amount: 500, title: 'Rent', frequency: 'monthly', first_date: firstOfNext })).recurring.next_date, firstOfNext)
+const { recurringRules } = (await (await fetch(`${BASE}/api/v1/sync`, { headers: theirApp })).json()).data
+assert.equal(recurringRules[0].dayOfMonth, 1, 'the 1st in Sydney, though it is still the month before in UTC')
+const fromApp = (over) => json('/api/v1/expenses/batch', { operations: [{ opId: randomUUID(), entity: 'recurringRule', op: 'create', ts: new Date().toISOString(), payload: { ...recurringRules[0], id: randomUUID(), dayOfMonth: undefined, ...over } }] }, other.app).then((r) => r.json())
+assert.equal((await fromApp()).data.results[0].ok, true)
+assert.equal((await fromApp({ nextRunAt: '1000-01-01T09:00:00.000Z' })).data.results[0].ok, false)
+const bothRules = (await (await fetch(`${BASE}/api/v1/sync`, { headers: theirApp })).json()).data.recurringRules
+assert.deepEqual(bothRules.map((r) => r.dayOfMonth), [1, 1], 'an app version that leaves the day out gets it filled in')
 step('takes currency and time zone from the browser, and Claude can change them')
 
 const refresh = (t) => formPost(as.token_endpoint, { grant_type: 'refresh_token', client_id, refresh_token: t })

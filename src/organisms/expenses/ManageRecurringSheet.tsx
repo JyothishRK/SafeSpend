@@ -4,7 +4,7 @@ import { Button } from '@/atoms/button'
 import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
-import { currencySymbol, toMajorString, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
@@ -49,6 +49,7 @@ export function ManageRecurringSheet({
   }, [rule])
 
   const intervalOk = validInterval(every)
+  const problem = amountProblem(toMinor(amount))
 
   return (
     <>
@@ -126,11 +127,15 @@ export function ManageRecurringSheet({
                 </p>
               )}
 
+              {toMinor(amount) > 0 && problem && (
+                <p role="alert" className="mt-1 text-[12px] text-destructive">{problem}</p>
+              )}
+
               <div className="space-y-1 pt-5">
                 <Button
                   size="lg"
                   className="w-full"
-                  disabled={saving || Number.parseFloat(amount || '0') <= 0 || !intervalOk}
+                  disabled={saving || problem !== null || !intervalOk}
                   onClick={() => {
                     setSaving(true)
                     useDataStore.getState().updateRecurringRule(rule.id, {

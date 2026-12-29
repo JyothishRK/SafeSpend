@@ -6,6 +6,7 @@ import { meApi } from '@/shared/services/api/endpoints'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { ChangePasswordSheet } from './ChangePasswordSheet'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { DeleteAccountSheet } from './DeleteAccountSheet'
 import { DevicesSheet } from './DevicesSheet'
 import { sessionLabel } from './sessionLabel'
@@ -46,6 +47,8 @@ describe('account sheets', () => {
 
   it('keeps everything when the password is wrong, and clears the device after a deletion', async () => {
     const reset = vi.spyOn(useDataStore.getState(), 'resetAll')
+    useSettingsStore.getState().setCategoryBudget('cat-food', 5000)
+    const forget = vi.spyOn(useSettingsStore.getState(), 'forgetAccount')
     const remove = vi.spyOn(meApi, 'deleteAccount').mockRejectedValueOnce(new Error('no')).mockResolvedValueOnce()
     inRouter(<DeleteAccountSheet open onOpenChange={vi.fn()} />)
     await userEvent.type(screen.getByLabelText('Your password'), 'secret-1')
@@ -57,6 +60,8 @@ describe('account sheets', () => {
     await waitFor(() => expect(useAuthStore.getState().mode).toBe('anonymous'))
     expect(remove).toHaveBeenLastCalledWith('secret-1')
     expect(reset).toHaveBeenCalled()
+    expect(forget).toHaveBeenCalled()
+    expect(useSettingsStore.getState().categoryBudgets).toEqual({})
     expect(useAuthStore.getState().lastUserId).toBeNull()
   })
 

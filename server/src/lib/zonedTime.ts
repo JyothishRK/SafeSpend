@@ -58,11 +58,24 @@ function offsetMs(at: number, timeZone: string): number {
   return wall - Math.floor(at / 1000) * 1000
 }
 
+/** The instant at which a clock in the zone shows this day and time, in milliseconds from midnight. */
+function atWall(day: string, timeZone: string, ms: number): Date {
+  const wall = Date.parse(`${day}T00:00:00.000Z`) + ms
+  const guess = wall - offsetMs(wall, timeZone)
+  const at = new Date(wall - offsetMs(guess, timeZone)) // second pass settles daylight-saving edges
+  // Where clocks go forward at midnight, the day has no 0:00 and starts at 1:00.
+  return dayKey(at, timeZone) < day ? new Date(guess) : at
+}
+
 /** The instant at which `hour` o'clock on that day falls in the zone. */
 export function zonedInstant(day: string, timeZone: string, hour = 0): Date {
-  const wall = Date.parse(`${day}T00:00:00.000Z`) + hour * 3_600_000
-  const guess = wall - offsetMs(wall, timeZone)
-  return new Date(wall - offsetMs(guess, timeZone)) // second pass settles daylight-saving edges
+  return atWall(day, timeZone, hour * 3_600_000)
+}
+
+/** Another day at the time of day that `at` has in the zone. */
+export function sameTimeOn(day: string, at: Date, timeZone: string): Date {
+  const midnight = Date.parse(`${dayKey(at, timeZone)}T00:00:00.000Z`)
+  return atWall(day, timeZone, at.getTime() + offsetMs(at.getTime(), timeZone) - midnight)
 }
 
 export function addDays(day: string, n: number): string {

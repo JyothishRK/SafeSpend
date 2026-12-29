@@ -16,6 +16,18 @@ test.describe('in New York', () => {
   })
 })
 
+test('the detected currency stays when the device moves', async ({ browser }) => {
+  const home = await browser.newContext({ timezoneId: 'America/New_York', locale: 'en-US' })
+  const page = await home.newPage()
+  await completeGuestOnboarding(page)
+  await expect(page.getByRole('main')).toContainText('$1,000')
+  const away = await browser.newContext({ timezoneId: 'Europe/London', locale: 'en-US', storageState: await home.storageState() })
+  const there = await away.newPage()
+  await there.goto('/')
+  await expect(there.getByRole('main')).toContainText('$1,000')
+  await Promise.all([home.close(), away.close()])
+})
+
 test('the currency can be corrected before the first budget', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Continue as guest' }).click()

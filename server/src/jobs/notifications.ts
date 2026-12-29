@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client'
 import cron from 'node-cron'
 import { env } from '../env.js'
 import { budgetSummary } from '../lib/budget.js'
@@ -24,11 +25,22 @@ function calendar(now: Date, timeZone: string | null) {
   }
 }
 
-async function usersWithPush() {
-  return prisma.notificationSettings.findMany({
+type Recipient = Prisma.NotificationSettingsGetPayload<{ include: { user: true } }>
+
+/** One person's problem must not keep the notification from everyone after them. */
+async function forEachWithPush(notify: (settings: Recipient, subscription: string) => Promise<void>) {
+  const all = await prisma.notificationSettings.findMany({
     where: { enabled: true, pushSubscription: { not: null } },
     include: { user: true },
   })
+  for (const settings of all) {
+    if (!settings.pushSubscription) continue
+    try {
+      await notify(settings, settings.pushSubscription)
+    } catch (err) {
+      console.error('[push] a notification failed:', err instanceof Error ? err.message : err)
+    }
+  }
 }
 
 /** Morning digest from 8:00 in the person's time zone — today's safe spend. */
@@ -36,11 +48,11 @@ export async function sendMorningDigests() {
   if (!isPushEnabled()) return
   const now = new Date()
 
-  for (const settings of await usersWithPush()) {
-    if (!settings.morningDigest || !settings.pushSubscription) continue
+  await forEachWithPush(async (settings, subscription) => {
+    if (!settings.morningDigest) return
     const { today, month, hour, todayStart, thisMonth } = calendar(now, settings.user.timeZone)
-    if (hour !== MORNING) continue
-    if (settings.lastMorningAt && settings.lastMorningAt >= todayStart) continue
+    if (hour !== MORNING) return
+    if (settings.lastMorningAt && settings.lastMorningAt >= todayStart) return
 
     const [budget, expenses] = await Promise.all([
       prisma.budget.findUnique({ where: { userId_month: { userId: settings.userId, month } } }),
@@ -60,7 +72,7 @@ export async function sendMorningDigests() {
         ? `You're over budget by ${money(-summary.remainingBudget)}. Time for a no-spend day.`
         : `Your daily limit is ${money(summary.dailyLimit)}. Savings so far: ${money(summary.savings)}.`
 
-    const sent = await sendPush(settings.pushSubscription, {
+    const sent = await sendPush(subscription, {
       title: 'Good morning — SafeSpend',
       body,
     })
@@ -70,7 +82,7 @@ export async function sendMorningDigests() {
         data: { lastMorningAt: now },
       })
     }
-  }
+  })
 }
 
 /** Evening reminder from 20:00 in the person's time zone, if no expense was logged today. */
@@ -78,11 +90,11 @@ export async function sendDailyReminders() {
   if (!isPushEnabled()) return
   const now = new Date()
 
-  for (const settings of await usersWithPush()) {
-    if (!settings.dailyReminder || !settings.pushSubscription) continue
+  await forEachWithPush(async (settings, subscription) => {
+    if (!settings.dailyReminder) return
     const { hour, todayStart } = calendar(now, settings.user.timeZone)
-    if (hour !== EVENING) continue
-    if (settings.lastReminderAt && settings.lastReminderAt >= todayStart) continue
+    if (hour !== EVENING) return
+    if (settings.lastReminderAt && settings.lastReminderAt >= todayStart) return
 
     const count = await prisma.expense.count({
       where: {
@@ -91,9 +103,9 @@ export async function sendDailyReminders() {
         occurredAt: { gte: todayStart },
       },
     })
-    if (count > 0) continue
+    if (count > 0) return
 
-    const sent = await sendPush(settings.pushSubscription, {
+    const sent = await sendPush(subscription, {
       title: 'Log today\'s spending?',
       body: "You haven't recorded any expenses today. A quick tap keeps your budget accurate.",
     })
@@ -103,7 +115,7 @@ export async function sendDailyReminders() {
         data: { lastReminderAt: now },
       })
     }
-  }
+  })
 }
 
 /** Budget threshold alerts (80 / 90 / 100 %) — once per threshold per month. */
@@ -111,8 +123,7 @@ export async function sendThresholdAlerts() {
   if (!isPushEnabled()) return
   const now = new Date()
 
-  for (const settings of await usersWithPush()) {
-    if (!settings.pushSubscription) continue
+  await forEachWithPush(async (settings, subscription) => {
     const { month, thisMonth } = calendar(now, settings.user.timeZone)
 
     const [budget, expenses] = await Promise.all([
@@ -121,7 +132,7 @@ export async function sendThresholdAlerts() {
         where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),
     ])
-    if (!budget?.amount) continue
+    if (!budget?.amount) return
 
     const spent = expenses.reduce((s, e) => s + e.amount, 0)
     const pct = Math.floor((spent / budget.amount) * 100)
@@ -131,13 +142,13 @@ export async function sendThresholdAlerts() {
       { pct: 80, enabled: settings.threshold80, label: '80% of budget used' },
     ].filter((t) => t.enabled && pct >= t.pct)
 
-    if (thresholds.length === 0) continue
+    if (thresholds.length === 0) return
     const highest = thresholds[0]!
     const alreadySent =
       settings.alertMonth === month && (settings.alertThreshold ?? 0) >= highest.pct
-    if (alreadySent) continue
+    if (alreadySent) return
 
-    const sent = await sendPush(settings.pushSubscription, {
+    const sent = await sendPush(subscription, {
       title: 'Budget alert',
       body: `${highest.label} — ${formatMoney(spent, settings.user.currency)} of ${formatMoney(budget.amount, settings.user.currency)} this month.`,
     })
@@ -147,7 +158,7 @@ export async function sendThresholdAlerts() {
         data: { alertMonth: month, alertThreshold: highest.pct },
       })
     }
-  }
+  })
 }
 
 export function startNotificationJobs() {

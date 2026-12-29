@@ -28,16 +28,18 @@ export function processDueRecurringRules(): number {
       recurringRuleId: rule.id,
     })
 
+    const dayOfMonth =
+      rule.dayOfMonth ?? (rule.frequency === 'monthly' ? occurredAt.getDate() : undefined)
     const nextRunAt = advanceNextRun(
       occurredAt,
       rule.frequency,
       rule.interval,
-      rule.dayOfMonth,
+      dayOfMonth,
     ).toISOString()
 
     useDataStore.setState((s) => ({
       recurringRules: s.recurringRules.map((r) =>
-        r.id === rule.id ? { ...r, lastRunAt: expense.occurredAt, nextRunAt, updatedAt: now.toISOString() } : r,
+        r.id === rule.id ? { ...r, dayOfMonth, lastRunAt: expense.occurredAt, nextRunAt, updatedAt: now.toISOString() } : r,
       ),
     }))
     created++
