@@ -74,7 +74,7 @@ assert.match((await fetch(`${BASE}/pages.css`)).headers.get('content-type'), /te
 for (const [, href] of html.matchAll(/href="([^"]+)"/g)) assert.ok(href.startsWith('/'), href)
 const reset = (email) => formPost(`${BASE}/forgot-password`, { email })
 const [known, unknown] = [await (await reset(me.email)).text(), await (await reset(`nobody-${randomUUID()}@test.local`)).text()]
-assert.ok(known === unknown && known.includes('Check your email'), 'does not tell who has an account')
+assert.ok(known === unknown && known.includes('Check your email') && known.includes('spam folder'), 'does not tell who has an account, and says where to look')
 assert.equal((await reset('not an email')).status, 400)
 step('serves its pages and the reset form from the same address')
 

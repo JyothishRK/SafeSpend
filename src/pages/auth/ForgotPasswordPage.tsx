@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
       <EmptyState
         icon={MailCheck}
         title="Check your inbox"
-        description="If that email is registered, a reset link is on its way. It expires in 1 hour."
+        description="If that email is registered, a reset link from SafeSpend is on its way. It can take a few minutes, so check your spam folder too. The link expires in 1 hour."
         action={
           <Link to="/login">
             <Button variant="secondary">Back to login</Button>
