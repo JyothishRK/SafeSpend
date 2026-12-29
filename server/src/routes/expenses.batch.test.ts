@@ -169,4 +169,17 @@ describe('batchSchema', () => {
     expect(batchSchema.safeParse({ operations }).success).toBe(false)
     expect(batchSchema.safeParse({ operations: operations.slice(0, 100) }).success).toBe(true)
   })
+
+  it('lets an operation without a payload fail alone', async () => {
+    const { payload: _payload, ...empty } = exp(2)
+    const { operations } = batchSchema.parse({ operations: [exp(1), empty] })
+    const res = await applyBatch(U, operations)
+    expect(res.map((r) => r.ok)).toEqual([true, false])
+    expect(res[1].error).toMatch(NON_RETRYABLE)
+  })
+
+  it('takes ids that are not a standard UUID version', async () => {
+    const id = '11111111-1111-1111-1111-111111111111'
+    expect(await applyBatch(U, [exp(1, { id })])).toEqual([{ opId: 'op1', ok: true }])
+  })
 })

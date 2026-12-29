@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useNavigate } from 'react-router-dom'
-import { z } from 'zod'
+import { z } from '@/shared/lib/zod'
 import { CategoryIcon } from '@/molecules/CategoryIcon'
 import { ConfirmDialog } from '@/molecules/ConfirmDialog'
 import { Button } from '@/atoms/button'
@@ -14,7 +14,7 @@ import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
 import { Switch } from '@/atoms/switch'
 import { Textarea } from '@/atoms/textarea'
-import { PAYMENT_METHODS } from '@/constants/payments'
+import { defaultPaymentMethod, PAYMENT_METHODS } from '@/constants/payments'
 import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
@@ -39,12 +39,12 @@ const schema = z
       .min(1, 'Enter an amount')
       .superRefine((v, ctx) => {
         const problem = v && amountProblem(toMinor(v))
-        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem })
+        if (problem) ctx.addIssue({ code: 'custom', message: problem })
       }),
     title: z.string().trim().min(1, 'Give it a short title'),
     categoryId: z.string().min(1, 'Pick a category'),
-    date: z.string().min(1),
-    time: z.string().min(1),
+    date: z.string().min(1, 'Pick a date'),
+    time: z.string().min(1, 'Pick a time'),
     note: z.string(),
     paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
     merchant: z.string(),
@@ -59,18 +59,18 @@ const schema = z
   .superRefine((v, ctx) => {
     if (v.isSplit) {
       if (!(Number.parseFloat(v.splitTotal) > 0)) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Enter the total bill', path: ['splitTotal'] })
+        ctx.addIssue({ code: 'custom', message: 'Enter the total bill', path: ['splitTotal'] })
       }
       if (!/^\d+$/.test(v.splitPeople) || Number(v.splitPeople) < 2) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'At least 2 people', path: ['splitPeople'] })
+        ctx.addIssue({ code: 'custom', message: 'At least 2 people', path: ['splitPeople'] })
       }
     }
     if (v.isRecurring && !validInterval(v.recurringInterval)) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: INTERVAL_ERROR, path: ['recurringInterval'] })
+      ctx.addIssue({ code: 'custom', message: INTERVAL_ERROR, path: ['recurringInterval'] })
     }
     if (new Date(`${v.date}T${v.time}`) > new Date()) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['date'] })
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Future dates aren't allowed", path: ['time'] })
+      ctx.addIssue({ code: 'custom', message: "Future dates aren't allowed", path: ['date'] })
+      ctx.addIssue({ code: 'custom', message: "Future dates aren't allowed", path: ['time'] })
     }
   })
 
@@ -101,7 +101,7 @@ function shareMinor(total: string, people: string): number | null {
   return Math.round(t / Number(people))
 }
 
-function defaults(date: Date, paymentMethod: PaymentMethod = 'upi'): FormValues {
+function defaults(date: Date, paymentMethod: PaymentMethod): FormValues {
   return {
     amount: '',
     title: '',
@@ -132,7 +132,7 @@ export function ExpenseFormSheet() {
   const editing = Boolean(expense)
   const keepOpenRef = useRef(false)
 
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(new Date()) })
+  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: defaults(new Date(), defaultPaymentMethod(currency)) })
 
   useEffect(() => {
     if (!open) return
@@ -163,7 +163,8 @@ export function ExpenseFormSheet() {
       const latest = useDataStore
         .getState()
         .expenses.reduce<Expense | undefined>((a, e) => (!a || e.occurredAt > a.occurredAt ? e : a), undefined)
-      form.reset(defaults(defaultDate ?? new Date(), latest?.paymentMethod))
+      const method = latest?.paymentMethod ?? defaultPaymentMethod(useSettingsStore.getState().currency)
+      form.reset(defaults(defaultDate ?? new Date(), method))
     }
   }, [open, expense, defaultDate, form])
 
@@ -214,9 +215,8 @@ export function ExpenseFormSheet() {
     keepOpenRef.current = false
     if (keepOpen) {
       form.reset({
-        ...defaults(new Date(`${v.date}T${v.time}`)),
+        ...defaults(new Date(`${v.date}T${v.time}`), v.paymentMethod),
         categoryId: v.categoryId,
-        paymentMethod: v.paymentMethod,
       })
       form.setFocus('amount')
     } else {

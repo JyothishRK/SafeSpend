@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { amountMinor, boundedArray, dueAt, idText, styleText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, styleText, uuidText } from '../lib/bounded.js'
 import { currencyForZone, isCurrency } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
@@ -24,9 +24,12 @@ const COOKIE_PATH = '/api/v1/auth'
 const ROTATION_GRACE_MS = 2 * 60_000
 
 const credentials = {
-  name: z.string().trim().min(2).max(80),
-  email: z.string().email().toLowerCase(),
-  password: z.string().min(8).max(200),
+  name: z.string().trim().min(2, 'Enter your name').max(80, 'Use at most 80 characters for the name'),
+  email: z.string().email('Enter a valid email address').toLowerCase(),
+  password: z
+    .string()
+    .min(8, 'Use at least 8 characters for the password')
+    .max(200, 'Use at most 200 characters for the password'),
 }
 
 /** As the browser reports it. One that this server does not know becomes null: it must not stop a sign-up. */
@@ -47,7 +50,7 @@ const cut = (max: number) => z.string().transform((s) => s.slice(0, max))
 const snapshotSchema = z.object({
   expenses: boundedArray(
     z.object({
-      id: z.string().uuid(),
+      id: uuidText,
       amount: amountMinor,
       title: cut(120).pipe(z.string().min(1)),
       note: cut(500).optional(),
@@ -80,7 +83,7 @@ const snapshotSchema = z.object({
   ),
   recurringRules: boundedArray(
       z.object({
-        id: z.string().uuid(),
+        id: uuidText,
         amount: amountMinor,
         title: cut(120).pipe(z.string().min(1)),
         note: cut(500).optional(),

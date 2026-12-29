@@ -38,6 +38,8 @@ const title = z.string().trim().min(1, 'Title is empty').max(120)
 const note = z.string().max(500)
 const categoryName = z.string().max(60).describe('Category name, as list_categories gives it')
 const paymentMethod = z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other'])
+/** UPI is a payment system of India. */
+const usualMethod = (currency: string) => (currency === 'INR' ? 'upi' : 'card')
 const minor = (value: number) => Math.round(value * 100)
 
 const reads = { readOnlyHint: true, destructiveHint: false, openWorldHint: false }
@@ -260,7 +262,7 @@ export function buildServer(userId: string) {
           'Category name. A new account has Food, Transport, Shopping, Bills, Entertainment, Health, Travel, Investment, Groceries and Others. Defaults to Others.',
         ),
         date: day.optional().describe('Day it was spent, yyyy-MM-dd. Defaults to today. No future days.'),
-        payment_method: paymentMethod.default('upi'),
+        payment_method: paymentMethod.optional().describe('Defaults to upi in rupees, and to card in any other currency'),
         note: note.optional(),
         allow_duplicate: z
           .boolean()
@@ -284,7 +286,7 @@ export function buildServer(userId: string) {
           note: input.note,
           categoryId: category.id,
           occurredAt: occurredAt.toISOString(),
-          paymentMethod: input.payment_method,
+          paymentMethod: input.payment_method ?? usualMethod(await currencyOf(userId)),
         })
         const spentOn = dayKey(occurredAt, zone)
         const twin = input.allow_duplicate
@@ -355,7 +357,7 @@ export function buildServer(userId: string) {
         frequency: z.enum(['daily', 'weekly', 'monthly']),
         every: z.number().int().min(1).max(12).default(1).describe('2 with weekly means every 2 weeks'),
         first_date: day.describe('Next day it is due, yyyy-MM-dd, today or later. It repeats from there.'),
-        payment_method: paymentMethod.default('upi'),
+        payment_method: paymentMethod.optional().describe('Defaults to upi in rupees, and to card in any other currency'),
         note: note.optional(),
         time_zone: timeZone,
       },
@@ -388,7 +390,7 @@ export function buildServer(userId: string) {
             title: input.title,
             note: input.note ?? null,
             categoryId: category.id,
-            paymentMethod: input.payment_method,
+            paymentMethod: input.payment_method ?? usualMethod(currency),
             frequency: input.frequency,
             interval: input.every,
             dayOfWeek: input.frequency === 'weekly' ? new Date(input.first_date).getUTCDay() : null,
@@ -468,7 +470,7 @@ export function buildServer(userId: string) {
       title: 'Edit expense',
       description: 'Change one or more details of an existing expense by its id. Details that are left out stay as they are.',
       inputSchema: {
-        id: z.string().uuid('Not an expense id'),
+        id: z.guid('Not an expense id'),
         amount: amount.optional(),
         title: title.optional(),
         category: categoryName.optional(),
@@ -506,7 +508,7 @@ export function buildServer(userId: string) {
     {
       title: 'Delete expense',
       description: 'Delete one expense by its id.',
-      inputSchema: { id: z.string().uuid('Not an expense id') },
+      inputSchema: { id: z.guid('Not an expense id') },
       annotations: changes,
     },
     ({ id }) =>
@@ -522,7 +524,7 @@ export function buildServer(userId: string) {
     {
       title: 'Stop recurring expense',
       description: 'Stop a recurring expense by its id, so that no more are recorded. Expenses already recorded stay.',
-      inputSchema: { id: z.string().uuid('Not a recurring expense id') },
+      inputSchema: { id: z.guid('Not a recurring expense id') },
       annotations: changes,
     },
     ({ id }) =>

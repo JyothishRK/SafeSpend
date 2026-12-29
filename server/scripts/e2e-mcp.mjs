@@ -232,6 +232,7 @@ const [year, month] = new Date().toISOString().split('-').map(Number)
 const firstOfNext = new Date(Date.UTC(year, month, 1)).toISOString().slice(0, 10)
 assert.equal((await theirs('add_recurring_expense', { amount: 500, title: 'Rent', frequency: 'monthly', first_date: firstOfNext })).recurring.next_date, firstOfNext)
 const { recurringRules } = (await (await fetch(`${BASE}/api/v1/sync`, { headers: theirApp })).json()).data
+assert.equal(recurringRules[0].paymentMethod, 'card', 'UPI only with rupees')
 assert.equal(recurringRules[0].dayOfMonth, 1, 'the 1st in Sydney, though it is still the month before in UTC')
 const fromApp = (over) => json('/api/v1/expenses/batch', { operations: [{ opId: randomUUID(), entity: 'recurringRule', op: 'create', ts: new Date().toISOString(), payload: { ...recurringRules[0], id: randomUUID(), dayOfMonth: undefined, ...over } }] }, other.app).then((r) => r.json())
 assert.equal((await fromApp()).data.results[0].ok, true)

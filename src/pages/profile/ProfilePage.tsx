@@ -195,7 +195,7 @@ export default function ProfilePage() {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
-    const { rows, headerError } = parseExpenseCsv(await file.text(), categories)
+    const { rows, headerError } = parseExpenseCsv(await file.text(), categories, currency)
     if (headerError) toast(headerError, 'error')
     else if (rows.length === 0) toast('No rows found', 'error')
     else {
