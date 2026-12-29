@@ -1,4 +1,3 @@
-import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
@@ -8,7 +7,7 @@ import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { checkLogin, hashPassword } from '../lib/password.js'
 import { canSendMail, sendMail } from '../lib/mail.js'
-import { prisma } from '../lib/prisma.js'
+import { prisma, type Db } from '../lib/prisma.js'
 import { QUOTAS } from '../lib/quota.js'
 import { dayOfMonthAt } from '../lib/recurring.js'
 import { endSession, renewSession, startSession } from '../lib/refresh.js'
@@ -168,7 +167,7 @@ export async function withPasswordHash<T extends { password: string }>({ passwor
 
 /** `db` is the transaction client during guest upgrade so the account and its
  * imported rows commit together — a failed import must not leave a bare user. */
-export async function createUser(input: NewUser, db: Prisma.TransactionClient = prisma) {
+export async function createUser(input: NewUser, db: Db = prisma) {
   const existing = await db.user.findUnique({ where: { email: input.email } })
   if (existing) throw new HttpError('CONFLICT', 'An account with this email already exists')
   return db.user.create({

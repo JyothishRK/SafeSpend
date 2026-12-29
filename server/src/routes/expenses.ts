@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, boundedArray, dueAt, idText, styleText, uuidText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, MAX_MINOR, styleText, uuidText } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
@@ -33,8 +33,8 @@ const listQuery = z.object({
   to: z.string().date().optional(),
   categoryId: z.string().optional(),
   paymentMethod: z.string().optional(),
-  minAmount: z.coerce.number().int().optional(),
-  maxAmount: z.coerce.number().int().optional(),
+  minAmount: z.coerce.number().int().min(-MAX_MINOR).max(MAX_MINOR).optional(),
+  maxAmount: z.coerce.number().int().min(-MAX_MINOR).max(MAX_MINOR).optional(),
   q: z.string().optional(),
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),

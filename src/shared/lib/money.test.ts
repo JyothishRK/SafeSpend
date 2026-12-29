@@ -139,7 +139,8 @@ describe('toMinor / toMajorString round trip', () => {
 describe('amountProblem', () => {
   it('names the limit of what the server can hold', () => {
     expect(amountProblem(MAX_MINOR)).toBeNull()
-    expect(amountProblem(toMinor('25000000'))).toBe('Amount must be 21,474,836 or less')
+    expect(amountProblem(toMinor('10000000001'))).toBe('Amount must be 10,000,000,000 or less')
+    expect(amountProblem(toMinor('25000000'))).toBeNull() // a month in Vietnamese dong
     expect(amountProblem(0)).toBe('Amount must be greater than 0')
     expect(amountProblem(NaN)).toBe('Amount must be greater than 0')
   })

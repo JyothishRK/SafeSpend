@@ -44,7 +44,8 @@ step('refuses oversized requests cheaply')
 
 for (const bad of [{ icon: 'x'.repeat(41) }, { id: 'x'.repeat(65) }]) assert.equal((await call('POST', '/categories', { name: 'Big', icon: 'gift', color: 'red', ...bad }, a.accessToken)).status, 400)
 const expense = { id: randomUUID(), title: 'x', categoryId: 'cat-food', occurredAt: new Date(Date.now() - 1000).toISOString(), paymentMethod: 'upi' }
-assert.equal((await call('POST', '/expenses', { ...expense, amount: 3_000_000_000 }, a.accessToken)).status, 400)
+assert.equal((await call('POST', '/expenses', { ...expense, amount: 1_000_000_000_001 }, a.accessToken)).status, 400)
+assert.equal((await call('GET', '/expenses?minAmount=1e20', undefined, a.accessToken)).status, 400)
 assert.equal((await call('POST', '/categories', { name: 'Gifts', icon: 'gift', color: 'red' }, a.accessToken)).status, 201)
 step('limits the size of what is stored')
 

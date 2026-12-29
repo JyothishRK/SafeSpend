@@ -1,6 +1,7 @@
 import { TrendingDown, TrendingUp } from 'lucide-react'
 import { MoneyTicker } from '@/molecules/MoneyTicker'
 import { cn } from '@/shared/lib/cn'
+import { fitText } from '@/shared/lib/fitText'
 import { formatSignedMoney } from '@/shared/lib/money'
 
 interface PaceHeroProps {
@@ -37,19 +38,22 @@ export function PaceHero({
   const spendingMore = (spendChangePct ?? 0) > 0
 
   return (
-    <section className={cn('px-1 pt-2 pb-1', className)}>
+    <section className={cn('@container px-1 pt-2 pb-1', className)}>
       <p className="eyebrow">
         {hasPace ? (behind ? 'Behind pace' : 'Ahead of pace') : 'Spent this month'}
       </p>
 
       <div className="mt-3 flex flex-wrap items-end gap-x-3 gap-y-2">
         {hasPace ? (
-          <p className={cn('num-display text-[52px]', behind && 'text-destructive')}>
+          <p
+            className={cn('num-display', behind && 'text-destructive')}
+            style={fitText(formatSignedMoney(savings, currency).length, 52)}
+          >
             {formatSignedMoney(savings, currency)}
           </p>
         ) : (
-          <p className="num-display text-[52px]">
-            <MoneyTicker amount={spentMonth} currency={currency} />
+          <p className="num-display">
+            <MoneyTicker amount={spentMonth} currency={currency} fit={52} />
           </p>
         )}
         {spendChangePct !== undefined && (

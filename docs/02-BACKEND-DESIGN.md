@@ -55,7 +55,7 @@ model Expense {
   id            String    @id @default(uuid())   // client-generated UUID → offline-safe
   userId        String
   categoryId    String
-  amount        Int                              // minor units, > 0
+  amount        BigInt                           // minor units, > 0
   title         String
   note          String?
   occurredAt    DateTime                         // user-chosen date+time (≤ now)
@@ -81,7 +81,7 @@ model Budget {
   id        String   @id @default(uuid())
   userId    String
   month     String                               // "2026-07" — one row per month
-  amount    Int                                  // minor units
+  amount    BigInt                               // minor units
   carryOver Int      @default(0)                 // future: rollover of leftover
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

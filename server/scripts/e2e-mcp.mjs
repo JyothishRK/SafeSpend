@@ -247,6 +247,25 @@ const bothRules = (await (await fetch(`${BASE}/api/v1/sync`, { headers: theirApp
 assert.deepEqual(bothRules.map((r) => r.dayOfMonth), [1, 1], 'an app version that leaves the day out gets it filled in')
 step('takes currency and time zone from the browser, and Claude can change them')
 
+// Amounts beyond 32 bits, as in Vietnamese dong, come back as numbers wherever they are read
+await theirs('update_settings', { currency: 'VND', time_zone: 'Asia/Ho_Chi_Minh' })
+assert.equal((await theirs('set_budget', { amount: 25_000_000 })).budget, 25_000_000)
+const phone = await theirs('add_expense', { amount: 22_000_000, title: 'Phone' })
+assert.equal(phone.expense.amount, 22_000_000)
+await theirs('add_expense', { amount: 9_999_999_999.99, title: 'House' })
+const big = 10_021_999_999.99
+assert.equal((await theirs('get_overview')).spent_this_month, big)
+assert.equal((await theirs('list_expenses')).total, big)
+assert.equal((await theirs('get_spending_summary')).total, big)
+assert.match((await theirs('set_budget', { amount: 10_000_000_001 })).error, /10,000,000,000 or less/)
+const get = async (path) => { const r = await fetch(`${BASE}/api/v1${path}`, { headers: theirApp }); assert.equal(r.status, 200, path); return (await r.json()).data }
+const all = await get('/sync')
+assert.ok(all.expenses.some((e) => e.amount === 999_999_999_999) && all.budgets.some((b) => b.amount === 2_500_000_000) && all.recurringRules.every((r) => typeof r.amount === 'number'))
+assert.ok((await get('/budget/history')).history.some((h) => h.amount === 2_500_000_000 && h.spent === big * 100))
+for (const path of ['/expenses', '/budget', '/recurring', '/dashboard', '/analytics', `/expenses/${phone.expense.id}`]) await get(path)
+for (const format of ['csv', 'xlsx', 'pdf']) assert.equal((await fetch(`${BASE}/api/v1/export?format=${format}`, { headers: theirApp })).status, 200)
+step('keeps amounts beyond 32 bits exact')
+
 const refresh = (t) => formPost(as.token_endpoint, { grant_type: 'refresh_token', client_id, refresh_token: t })
 const next = await (await refresh(mine.refresh_token)).json()
 assert.notEqual(next.refresh_token, mine.refresh_token)
