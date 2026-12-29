@@ -19,6 +19,7 @@ import { Card } from '@/atoms/card'
 import { ExpenseCard } from '@/organisms/expenses/ExpenseCard'
 import { cn } from '@/shared/lib/cn'
 import { dayLabel, localDayKey } from '@/shared/lib/dates'
+import { fitText } from '@/shared/lib/fitText'
 import { formatMoney } from '@/shared/lib/money'
 import { SPRING_SNAPPY } from '@/shared/lib/motion'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -64,6 +65,8 @@ export default function CalendarPage() {
   // Monday-first offset for the first row
   const leadingBlanks = (getDay(days[0]) + 6) % 7
   const canGoNext = isAfter(startOfMonth(now), month)
+
+  const dailyAverage = formatMoney(pastDays.length ? Math.round(monthTotal / pastDays.length / 100) * 100 : 0, currency)
 
   return (
     <div className="space-y-6">
@@ -146,14 +149,14 @@ export default function CalendarPage() {
         </div>
 
         <dl className="mt-3 grid grid-cols-3 border-t border-border pt-3">
-          <div>
+          <div className="@container min-w-0">
             <dt className="eyebrow">Total</dt>
-            <dd className="tnum mt-1 text-[14px] font-semibold">{formatMoney(monthTotal, currency)}</dd>
+            <dd className="tnum mt-1 font-semibold" style={fitText(formatMoney(monthTotal, currency).length, 14)}>{formatMoney(monthTotal, currency)}</dd>
           </div>
-          <div className="text-center">
+          <div className="@container min-w-0 text-center">
             <dt className="eyebrow">Daily avg</dt>
-            <dd className="tnum mt-1 text-[14px] font-semibold">
-              {formatMoney(pastDays.length ? Math.round(monthTotal / pastDays.length / 100) * 100 : 0, currency)}
+            <dd className="tnum mt-1 font-semibold" style={fitText(dailyAverage.length, 14)}>
+              {dailyAverage}
             </dd>
           </div>
           <div className="text-right">

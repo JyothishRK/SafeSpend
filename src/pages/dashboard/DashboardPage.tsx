@@ -13,6 +13,7 @@ import { ExpenseCard } from '@/organisms/expenses/ExpenseCard'
 import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { isExpenseOn, monthKey } from '@/shared/lib/dates'
+import { fitText } from '@/shared/lib/fitText'
 import { formatMoney } from '@/shared/lib/money'
 import { useNow } from '@/pages/dashboard/useNow'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
@@ -30,11 +31,12 @@ function StatCell({
   tone?: 'positive' | 'negative'
 }) {
   return (
-    <div className="px-5 py-4">
+    <div className="@container min-w-0 px-5 py-4">
       <p className="eyebrow">{label}</p>
       <p
+        style={fitText(value.length, 20)}
         className={cn(
-          'tnum mt-2 text-[20px] leading-none font-semibold tracking-[-0.02em]',
+          'tnum mt-2 leading-none font-semibold tracking-[-0.02em]',
           tone === 'positive' && 'text-primary',
           tone === 'negative' && 'text-destructive',
         )}
@@ -116,14 +118,15 @@ export default function DashboardPage() {
           }
         }}
         aria-label="Today's spending — tap to edit budget"
-        className="w-full cursor-pointer rounded-xl text-left outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background active:opacity-70"
+        className="@container w-full cursor-pointer rounded-xl text-left outline-none transition-opacity focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background active:opacity-70"
       >
         <p className="eyebrow">{over ? "You've exceeded your monthly budget by" : 'Spent today'}</p>
         <p className="mt-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
           <MoneyTicker
             amount={over ? summary.overspent : summary.spentToday}
             currency={currency}
-            className={cn('num-display text-[56px]', over && 'text-destructive')}
+            className={cn('num-display', over && 'text-destructive')}
+            fit={56}
           />
           {!over && (
             <span className="tnum text-[17px] font-medium text-muted-foreground">

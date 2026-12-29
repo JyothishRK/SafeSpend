@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/shared/lib/cn'
+import { fitText } from '@/shared/lib/fitText'
 
 export interface StatItem {
   label: string
@@ -23,16 +24,17 @@ export function StatsRow({ items, className }: StatsRowProps) {
       className={cn('grid grid-cols-3 divide-x divide-border border-y border-border', className)}
     >
       {items.map(({ label, value, icon: Icon, tone }) => (
-        <div key={label} className="min-w-0 px-3 py-3 first:pl-1 last:pr-1">
+        <div key={label} className="@container min-w-0 px-3 py-3 first:pl-1 last:pr-1">
           <div className="flex items-center gap-1 text-muted-foreground">
             {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
             <span className="eyebrow truncate">{label}</span>
           </div>
           <p
             className={cn(
-              'tnum mt-1.5 truncate text-[17px] leading-6 font-semibold tracking-[-0.01em]',
+              'tnum mt-1.5 truncate leading-6 font-semibold tracking-[-0.01em]',
               tone === 'negative' && 'text-destructive',
             )}
+            style={fitText(value.length, 17)}
             title={value}
           >
             {value}

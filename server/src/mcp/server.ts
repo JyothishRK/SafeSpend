@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { env } from '../env.js'
+import { MAX_MINOR } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
@@ -32,7 +33,7 @@ const day = z
 const amount = z
   .number()
   .min(0.01, 'Amount must be greater than 0')
-  .max(10_000_000, 'Amount must be 10,000,000 or less')
+  .max(MAX_MINOR / 100, 'Amount must be 10,000,000,000 or less')
   .describe('In main units of the account currency, such as 200 or 49.50')
 const title = z.string().trim().min(1, 'Title is empty').max(120)
 const note = z.string().max(500)
@@ -184,7 +185,7 @@ export function buildServer(userId: string) {
           from,
           to,
           currency,
-          total: major(all._sum.amount ?? 0),
+          total: major(Number(all._sum.amount ?? 0)),
           count: all._count._all,
           expenses: shown.map((e) => view(e, names, zone)),
           has_more: rows.length > input.limit,

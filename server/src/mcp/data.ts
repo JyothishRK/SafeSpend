@@ -116,10 +116,10 @@ export async function getSummary(userId: string, from: string, to: string, zone:
     prisma.category.findMany({ where: { userId } }).then(namesFrom),
     currencyOf(userId),
   ])
-  const sum = (list: typeof now) => list.reduce((s, c) => s + (c._sum.amount ?? 0), 0)
+  const sum = (list: typeof now) => list.reduce((s, c) => s + Number(c._sum.amount ?? 0), 0)
   const total = sum(now)
   const previous = sum(then)
-  const earlier = new Map<string, number>(then.map((c) => [c.categoryId, c._sum.amount ?? 0]))
+  const earlier = new Map<string, number>(then.map((c) => [c.categoryId, Number(c._sum.amount ?? 0)]))
   return {
     from,
     to,
@@ -131,8 +131,8 @@ export async function getSummary(userId: string, from: string, to: string, zone:
     by_category: now
       .map((c) => ({
         category: names.get(c.categoryId) ?? 'Others',
-        total: major(c._sum.amount ?? 0),
-        share_percent: total > 0 ? Math.round(((c._sum.amount ?? 0) / total) * 100) : 0,
+        total: major(Number(c._sum.amount ?? 0)),
+        share_percent: total > 0 ? Math.round((Number(c._sum.amount ?? 0) / total) * 100) : 0,
         previous_total: major(earlier.get(c.categoryId) ?? 0),
       }))
       .sort((a, b) => b.total - a.total),

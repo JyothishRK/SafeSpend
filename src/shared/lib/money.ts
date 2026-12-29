@@ -38,13 +38,13 @@ export function toMinor(input: string | number): number {
   return Math.round(n * 100)
 }
 
-/** The most that one amount can be, in minor units: what the server's database holds. */
-export const MAX_MINOR = 2_147_483_647
+/** The most that one amount can be, in minor units: the same as the server's. */
+export const MAX_MINOR = 1_000_000_000_000
 
 /** Why an amount cannot be saved, or null when it can. */
 export function amountProblem(minor: number): string | null {
   if (!(minor > 0)) return 'Amount must be greater than 0'
-  return minor > MAX_MINOR ? `Amount must be ${Math.floor(MAX_MINOR / 100).toLocaleString('en-US')} or less` : null
+  return minor > MAX_MINOR ? `Amount must be ${(MAX_MINOR / 100).toLocaleString('en-US')} or less` : null
 }
 
 /** Minor units → decimal string for form inputs ("125.5"). */

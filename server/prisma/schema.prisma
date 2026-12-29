@@ -66,7 +66,7 @@ model Expense {
   id            String    @id // client-generated UUID → offline-safe, idempotent creates
   userId        String
   categoryId    String
-  amount        Int // minor units (paise), > 0
+  amount        BigInt // minor units (paise), > 0
   title         String
   note          String?
   occurredAt    DateTime
@@ -89,7 +89,7 @@ model Expense {
 model Budget {
   userId    String
   month     String // "2026-07"
-  amount    Int // minor units
+  amount    BigInt // minor units
   carryOver Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -121,7 +121,7 @@ model NotificationSettings {
 model RecurringRule {
   id            String    @id @default(uuid())
   userId        String
-  amount        Int
+  amount        BigInt
   title         String
   note          String?
   categoryId    String

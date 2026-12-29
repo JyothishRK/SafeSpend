@@ -19,6 +19,7 @@ import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
 import { SPRING_SNAPPY } from '@/shared/lib/motion'
+import { fitText } from '@/shared/lib/fitText'
 import { amountProblem, currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
 import { suggestExpenses, type ExpenseSuggestion } from '@/shared/lib/suggest'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -286,7 +287,7 @@ export function ExpenseFormSheet() {
     >
       <SheetContent title={editing ? 'Edit expense' : 'Add expense'}>
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="pt-2">
-          <div className="pt-2 pb-6 text-center">
+          <div className="@container pt-2 pb-6 text-center">
             <Label htmlFor="amount" className="eyebrow text-[11px]">
               Amount
             </Label>
@@ -303,8 +304,8 @@ export function ExpenseFormSheet() {
                 readOnly={isSplit}
                 placeholder="0"
                 // Sized to its content so symbol + figure centre as one unit.
-                style={{ width: `${Math.max(amountValue.length, 1) + 0.5}ch` }}
-                className="num-display h-16 max-w-[calc(100%-2.5rem)] min-w-0 [appearance:textfield] rounded-none border-0 bg-transparent px-0 text-[52px] caret-primary placeholder:text-muted-foreground/50 focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                style={{ width: `${Math.max(amountValue.length, 1) + 0.5}ch`, ...fitText(amountValue.length + 3, 52) }}
+                className="num-display h-16 max-w-[calc(100%-2.5rem)] min-w-0 [appearance:textfield] rounded-none border-0 bg-transparent px-0 caret-primary placeholder:text-muted-foreground/50 focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                 {...form.register('amount')}
               />
             </div>
