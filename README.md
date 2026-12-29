@@ -8,8 +8,11 @@
   <img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" alt="TypeScript">
 </p>
 <p align="center">
+  <a href="https://claude.ai/directory/safespend"><img src="https://img.shields.io/badge/Add_to_Claude-0b7468?style=for-the-badge" alt="Add to Claude"></a>
+</p>
+<p align="center">
   <a href="https://safespend-1.onrender.com"><strong>Open the app</strong></a> ·
-  <a href="https://safespend-1.onrender.com/connect.html"><strong>Connect Claude</strong></a> ·
+  <a href="https://safespend-1.onrender.com/connect.html"><strong>Claude guide</strong></a> ·
   <a href="docs/media/safespend-promo.mp4"><strong>Watch with sound (45 s)</strong></a>
 </p>
 
@@ -36,9 +39,11 @@ your phone shows it too.
 
 ## Use it with Claude
 
-1. In Claude, open **Settings → Connectors** and add a custom connector.
-2. Enter `https://safespend-3f05.onrender.com/mcp`
-3. Press **Connect**, then sign in or create an account.
+1. Open [SafeSpend in Claude's directory](https://claude.ai/directory/safespend).
+2. Press **Connect**, then sign in to SafeSpend or create an account.
+
+To add it by hand instead, open **Customize → Connectors** in Claude and add a custom connector with the address
+`https://safespend-3f05.onrender.com/mcp`.
 
 Then say things like:
 
