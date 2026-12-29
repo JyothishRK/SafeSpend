@@ -62,6 +62,12 @@ function Sheet({ open, onOpenChange, ...props }: React.ComponentPropsWithoutRef<
   // released however the sheet comes to close (Back, the X button, a selection, etc).
   const ownedEntry = React.useRef<symbol | null>(null)
 
+  // Callers often pass an inline onOpenChange (a new function every render), so handleOpenChange
+  // isn't a stable reference — read it through a ref instead of putting it in the effect's deps,
+  // or the effect below would tear down and rebuild its history entry on every render.
+  const handleOpenChangeRef = React.useRef(handleOpenChange)
+  handleOpenChangeRef.current = handleOpenChange
+
   React.useEffect(() => {
     if (!open) return
     const entry = Symbol('sheet-history-entry')
@@ -75,7 +81,7 @@ function Sheet({ open, onOpenChange, ...props }: React.ComponentPropsWithoutRef<
       if (openSheetStack[openSheetStack.length - 1] !== entry) return
       openSheetStack.pop()
       ownedEntry.current = null
-      handleOpenChange(false)
+      handleOpenChangeRef.current(false)
     }
     window.addEventListener('popstate', onPopState)
 
@@ -89,7 +95,7 @@ function Sheet({ open, onOpenChange, ...props }: React.ComponentPropsWithoutRef<
         window.history.back()
       }
     }
-  }, [open, handleOpenChange])
+  }, [open])
 
   return (
     <SheetContext.Provider value={ctx}>
