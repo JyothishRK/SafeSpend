@@ -24,9 +24,12 @@ const COOKIE_PATH = '/api/v1/auth'
 const ROTATION_GRACE_MS = 2 * 60_000
 
 const credentials = {
-  name: z.string().trim().min(2).max(80),
-  email: z.string().email().toLowerCase(),
-  password: z.string().min(8).max(200),
+  name: z.string().trim().min(2, 'Enter your name').max(80, 'Use at most 80 characters for the name'),
+  email: z.string().email('Enter a valid email address').toLowerCase(),
+  password: z
+    .string()
+    .min(8, 'Use at least 8 characters for the password')
+    .max(200, 'Use at most 200 characters for the password'),
 }
 
 /** As the browser reports it. One that this server does not know becomes null: it must not stop a sign-up. */
