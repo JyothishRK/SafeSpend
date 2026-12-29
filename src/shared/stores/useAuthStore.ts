@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { AuthMode, User } from '@/types'
 
+const STORAGE_KEY = 'safespend-auth'
+
 interface AuthState {
   mode: AuthMode
   user: User | null
@@ -31,6 +33,42 @@ interface AuthState {
   logout: () => void
 }
 
+type PersistedAuthState = Pick<
+  AuthState,
+  'mode' | 'user' | 'accessToken' | 'refreshToken' | 'guestName' | 'lastUserId'
+>
+
+/**
+ * Auth has no per-field timestamp to merge by, and its session fields change
+ * together (sign-in/sign-out/token refresh) — so a storage event from another
+ * tab just replaces this tab's session wholesale, keeping every tab in sync.
+ */
+function handleCrossTabStorage(event: StorageEvent) {
+  if (event.key !== STORAGE_KEY || !event.newValue) return
+  let incoming: { state?: Partial<PersistedAuthState> } | null = null
+  try {
+    incoming = JSON.parse(event.newValue)
+  } catch {
+    return
+  }
+  const state = incoming?.state
+  // A genuine persisted write always carries every field (see partialize below) —
+  // a partial object here would mean malformed data, so leave this tab's state alone.
+  if (!state || state.mode === undefined || state.lastUserId === undefined) return
+  useAuthStore.setState({
+    mode: state.mode,
+    user: state.user ?? null,
+    accessToken: state.accessToken ?? null,
+    refreshToken: state.refreshToken ?? null,
+    guestName: state.guestName ?? 'Guest',
+    lastUserId: state.lastUserId,
+  })
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', handleCrossTabStorage)
+}
+
 export const useAuthStore = create<AuthState>()(
   persist(
     (set) => ({
@@ -54,7 +92,7 @@ export const useAuthStore = create<AuthState>()(
       logout: () => set({ mode: 'anonymous', user: null, accessToken: null, refreshToken: null }),
     }),
     {
-      name: 'safespend-auth',
+      name: STORAGE_KEY,
       partialize: (s) => ({
         mode: s.mode,
         user: s.user,

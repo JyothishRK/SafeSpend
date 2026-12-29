@@ -8,6 +8,7 @@ import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { apiErrorMessage } from '@/shared/services/api/client'
 import { deviceTimeZone } from '@/constants/currencies'
+import { FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import { authApi } from '@/shared/services/api/endpoints'
 import { toWire } from '@/shared/lib/amount'
 import { prepareForAccount } from '@/shared/services/sync/identity'
@@ -45,6 +46,13 @@ export default function RegisterPage() {
       const input = { name: v.name.trim(), email: v.email, password: v.password, timeZone: deviceTimeZone() }
       // Guests upgrade in place — their on-device data is imported server-side
       const data = useDataStore.getState()
+      // A rule can still point at a category the guest already deleted locally
+      // (deleteCategory predates reassigning rules) — fall it back to "Others"
+      // rather than letting the server drop it for pointing nowhere.
+      const categoryIds = new Set(data.categories.map((c) => c.id))
+      const recurringRules = data.recurringRules.map((r) =>
+        categoryIds.has(r.categoryId) ? r : { ...r, categoryId: FALLBACK_CATEGORY_ID },
+      )
       const { user, accessToken, refreshToken } = wasGuest
         ? await authApi.upgradeGuest({
             ...input,
@@ -53,7 +61,7 @@ export default function RegisterPage() {
               expenses: data.expenses.map((e) => ({ ...e, ...toWire(e.amount) })),
               categories: data.categories,
               budgets: Object.values(data.budgets).map((b) => ({ ...b, ...toWire(b.amount) })),
-              recurringRules: data.recurringRules.map((r) => ({ ...r, ...toWire(r.amount) })),
+              recurringRules: recurringRules.map((r) => ({ ...r, ...toWire(r.amount) })),
             },
           })
         : await authApi.register(input)
