@@ -57,7 +57,10 @@ export default function App() {
     let cancelled = false
     carryBudgetForward()
     const stopWatching = useDataStore.subscribe((s, prev) => {
-      if (s.lastSyncAt !== prev.lastSyncAt) confirmCarriedBudget()
+      if (s.lastSyncAt !== prev.lastSyncAt) {
+        carryBudgetForward()
+        confirmCarriedBudget()
+      }
     })
     void (async () => {
       await restoreSession()
@@ -66,13 +69,33 @@ export default function App() {
       processDueRecurringRules()
     })()
     const onVisible = () => {
-      if (document.visibilityState === 'visible') processDueRecurringRules()
+      if (document.visibilityState === 'visible') {
+        carryBudgetForward()
+        processDueRecurringRules()
+      }
     }
     document.addEventListener('visibilitychange', onVisible)
+
+    // In case the app is simply left open across midnight on the 1st, with no
+    // resume or sync to catch it. Re-armed each time rather than a repeating
+    // interval, so a change of system clock/timezone can't leave it stuck firing
+    // at the wrong moment.
+    let midnightTimer: ReturnType<typeof setTimeout>
+    const armMidnightTimer = () => {
+      const now = new Date()
+      const nextMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      midnightTimer = setTimeout(() => {
+        carryBudgetForward()
+        armMidnightTimer()
+      }, nextMidnight.getTime() - now.getTime())
+    }
+    armMidnightTimer()
+
     return () => {
       cancelled = true
       stopWatching()
       document.removeEventListener('visibilitychange', onVisible)
+      clearTimeout(midnightTimer)
     }
   }, [])
 
