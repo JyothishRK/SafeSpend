@@ -53,6 +53,7 @@ export interface User {
   id: string
   name: string
   email: string
+  currency?: string
 }
 
 export type AuthMode = 'anonymous' | 'guest' | 'authenticated'

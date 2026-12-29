@@ -1,8 +1,11 @@
 /** Format integer minor units as a currency string, e.g. 1250000 → "₹12,500". */
 export function formatMoney(minor: number, currency = 'INR', compact = false): string {
   const major = minor / 100
-  const hasPaise = Math.round(minor) % 100 !== 0
-  return new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, {
+  const locale = currency === 'INR' ? 'en-IN' : undefined
+  // Yen and won have no smaller unit, though every amount is stored in hundredths.
+  const { maximumFractionDigits } = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()
+  const hasPaise = Math.round(minor) % 100 !== 0 && maximumFractionDigits !== 0
+  return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
     minimumFractionDigits: hasPaise ? 2 : 0,
@@ -20,14 +23,12 @@ export function formatSignedMoney(minor: number, currency = 'INR'): string {
 }
 
 export function currencySymbol(currency = 'INR'): string {
-  return (0)
-    .toLocaleString(currency === 'INR' ? 'en-IN' : undefined, {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 0,
-      maximumFractionDigits: 0,
-    })
-    .replace(/[\d\s,]/g, '')
+  const parts = new Intl.NumberFormat(currency === 'INR' ? 'en-IN' : undefined, {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'narrowSymbol',
+  }).formatToParts(0)
+  return parts.find((p) => p.type === 'currency')?.value ?? currency
 }
 
 /** Parse a user-entered decimal string ("125.50") into minor units (12550). */

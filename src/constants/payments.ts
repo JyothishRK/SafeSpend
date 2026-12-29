@@ -11,12 +11,3 @@ export const PAYMENT_METHODS: { value: PaymentMethod; label: string }[] = [
 
 export const paymentLabel = (v: string) =>
   PAYMENT_METHODS.find((p) => p.value === v)?.label ?? 'Other'
-
-export const CURRENCIES = [
-  { code: 'INR', label: '₹ Indian Rupee' },
-  { code: 'USD', label: '$ US Dollar' },
-  { code: 'EUR', label: '€ Euro' },
-  { code: 'GBP', label: '£ British Pound' },
-  { code: 'AED', label: 'د.إ UAE Dirham' },
-  { code: 'SGD', label: 'S$ Singapore Dollar' },
-]

@@ -59,6 +59,12 @@ describe('formatSignedMoney', () => {
   })
 })
 
+describe('currencies without a smaller unit', () => {
+  it('shows no decimals for yen', () => {
+    expect(formatMoney(33_333, 'JPY')).toMatch(/^[¥￥]333$/)
+  })
+})
+
 describe('currencySymbol', () => {
   it('returns the INR symbol by default', () => {
     expect(currencySymbol()).toBe('₹')

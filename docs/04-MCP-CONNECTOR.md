@@ -27,12 +27,14 @@ Public guide: `/connect.html` on the web app. Publishing: [06-DIRECTORY-LISTING.
 | `update_expense` | change | Edits one expense |
 | `delete_expense` | change | Soft-deletes one expense, as the app does |
 | `stop_recurring_expense` | change | Stops a recurring expense |
+| `update_settings` | change | Sets the account's currency, time zone or both. Amounts are not converted |
 
 Tools marked *change* carry `destructiveHint`, so Claude asks before each call. No tool moves money.
 Prompts: `set_up`, `daily_check_in`, `monthly_review`.
 
-Amounts are in main units (rupees). "Today" follows `time_zone`, default `APP_TIMEZONE`
-(`Asia/Kolkata`), not the server's clock. The app picks up changes on its next sync.
+Amounts are in main units of the account's currency. "Today" follows the account's time zone, unless a call names
+another in `time_zone`. Both come from the browser at sign-up: the time zone as it reports it, and the currency spent
+there (`server/src/lib/currencies.ts`). The app reports the time zone again when the device moves. The app picks up changes on its next sync.
 
 ## Sign-in
 
@@ -50,10 +52,10 @@ OAuth 2.1 authorization code with PKCE (S256), public clients only.
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `API_PUBLIC_URL` | `RENDER_EXTERNAL_URL` | Set it when a custom domain is added: it must equal the URL users enter |
-| `APP_TIMEZONE` | `Asia/Kolkata` | |
+| `APP_TIMEZONE` | `Asia/Kolkata` | For accounts whose time zone is not known yet |
 | `APP_URL` | `http://localhost:5173` | The web app, opened by the link in a password reset mail. The connector's own pages are served by the API |
 
-No database migration is needed.
+Deploys do not change the database. Add a new column by hand before merging the code that uses it.
 
 ## Test
 

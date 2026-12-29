@@ -12,7 +12,7 @@ below follow the portal. Rules: [submission](https://claude.com/docs/connectors/
 - [ ] Set up [reset mail](07-RESET-MAIL.md), so that people can reset a password.
 - [ ] Go through "To check outside the code" in [05-SECURITY.md](05-SECURITY.md).
 - [ ] Create the reviewer account (below).
-- [ ] Add the connector in Claude and run each of the 12 tools once. The portal asks you to confirm it.
+- [ ] Add the connector in Claude and run each of the 13 tools once. The portal asks you to confirm it.
 - [ ] Have a paid Claude plan.
 
 ## 1. Connection
@@ -21,7 +21,7 @@ below follow the portal. Rules: [submission](https://claude.com/docs/connectors/
 
 ## 2. Tools
 
-They sync from the server: 5 read-only, 3 that add, 4 that change or delete. Each has a title and its hints.
+They sync from the server: 5 read-only, 3 that add, 5 that change or delete. Each has a title and its hints.
 
 ## 3. Listing
 

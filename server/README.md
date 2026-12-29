@@ -72,7 +72,7 @@ cd server && npm run vapid:generate
 ```
 
 Enable notifications in Profile → the app subscribes via the service worker.
-Cron jobs run at 8:00 (morning digest), 20:00 (daily reminder), and hourly (threshold checks).
+Cron jobs send at 8:00 (morning digest) and 20:00 (daily reminder) in each person's time zone, and hourly (threshold checks).
 
 ## Production notes
 

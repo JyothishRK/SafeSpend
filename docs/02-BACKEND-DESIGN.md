@@ -15,7 +15,8 @@ model User {
   passwordHash  String
   name          String
   avatarUrl     String?
-  currency      String   @default("INR")      // ISO 4217
+  currency      String   @default("INR")      // ISO 4217, from the time zone at sign-up
+  timeZone      String?                       // IANA name, reported by the browser
   theme         String   @default("system")   // system | light | dark
   isGuest       Boolean  @default(false)      // provisioned guest → upgradable
   emailVerified Boolean  @default(false)
@@ -193,7 +194,7 @@ Refresh: opaque 256-bit, 30 days, rotated on every use, stored hashed.
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/me` | `{ user, notificationSettings }` |
-| PATCH | `/me` | `{ name?, avatarUrl?, currency?, theme? }` |
+| PATCH | `/me` | `{ name?, avatarUrl?, currency?, timeZone?, theme? }` |
 | PATCH | `/me/password` | `{ currentPassword, newPassword }` |
 | GET | `/me/sessions` · DELETE `/me/sessions/:id` | session management |
 | PUT | `/me/notifications` | full `NotificationSettings` object |

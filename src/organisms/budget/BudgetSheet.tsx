@@ -76,7 +76,8 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
                 min="1"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
-                className="num-display h-16 pl-10 text-[32px]"
+                className="num-display h-16 text-[32px]"
+                style={{ paddingLeft: 24 + currencySymbol(currency).length * 16 }}
               />
             </div>
             <p className="tnum mt-2 h-4 text-[12px] font-medium text-muted-foreground">

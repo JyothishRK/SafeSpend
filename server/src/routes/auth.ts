@@ -3,6 +3,7 @@ import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
 import { amountMinor, boundedArray, idText, styleText } from '../lib/bounded.js'
+import { currencyForZone, isCurrency } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { checkLogin, hashPassword } from '../lib/password.js'
@@ -11,6 +12,7 @@ import { prisma } from '../lib/prisma.js'
 import { QUOTAS } from '../lib/quota.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
+import { isTimeZone } from '../lib/zonedTime.js'
 import { clientIp } from '../middleware/rateLimit.js'
 import * as limits from '../middleware/limits.js'
 
@@ -26,7 +28,15 @@ const credentials = {
   password: z.string().min(8).max(200),
 }
 
-export const registerSchema = z.object(credentials)
+/** As the browser reports it. One that this server does not know is left out: it must not stop a sign-up. */
+export const deviceTimeZone = z.string().max(64).refine(isTimeZone).optional().catch(undefined)
+
+export const registerSchema = z.object({
+  ...credentials,
+  timeZone: deviceTimeZone,
+  /** What a guest already used. Otherwise it follows from the time zone. */
+  currency: z.string().refine(isCurrency, 'Unknown currency').optional(),
+})
 const loginSchema = z.object({ email: credentials.email, password: z.string().min(1).max(200) })
 
 /** Guest entries were never limited in length. One long note must not stop someone from opening an account. */
@@ -89,8 +99,8 @@ const snapshotSchema = z.object({
     ).default([]),
 })
 
-function publicUser(u: { id: string; name: string; email: string }) {
-  return { id: u.id, name: u.name, email: u.email }
+function publicUser(u: { id: string; name: string; email: string; currency: string }) {
+  return { id: u.id, name: u.name, email: u.email, currency: u.currency }
 }
 
 /**
@@ -161,6 +171,9 @@ export async function createUser(input: z.infer<typeof registerSchema>, db: Pris
       name: input.name,
       email: input.email,
       passwordHash: await hashPassword(input.password),
+      timeZone: input.timeZone,
+      // An app version from before this sends neither, and shows rupees: the database's default.
+      currency: input.currency ?? (input.timeZone && currencyForZone(input.timeZone)),
       notificationSettings: { create: {} },
     },
   })

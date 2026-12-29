@@ -11,6 +11,7 @@ import express, { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
 import { boundedArray } from '../lib/bounded.js'
+import { FALLBACK_CURRENCY } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
 import { ICON_SVG } from '../lib/icon.js'
@@ -213,7 +214,7 @@ async function signUp(req: Request, res: Response) {
   const input = signUpSchema.parse(req.body)
   limits.signUps(req, res, () => {})
   return prisma.$transaction(async (tx) => {
-    const user = await createUser(input, tx)
+    const user = await createUser({ ...input, ...(!input.timeZone && { currency: FALLBACK_CURRENCY }) }, tx)
     await tx.category.createMany({ data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })) })
     return user
   })
@@ -394,17 +395,17 @@ function accountForm(
 ${isLoopback(p.redirect_uri) ? '<p class="note">Continue only if you just started this from an app on your own computer.</p>' : ''}
 ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 <form method="post" action="/oauth/authorize">${hidden}
-${signup ? `<label for="name">Name</label><input id="name" name="name" autocomplete="name" required minlength="2" maxlength="80" value="${was('name')}">` : ''}
+${signup ? `<input type="hidden" name="timeZone" id="zone"><label for="name">Name</label><input id="name" name="name" autocomplete="name" required minlength="2" maxlength="80" value="${was('name')}">` : ''}
 <label for="email">Email</label><input id="email" name="email" type="email" inputmode="email" autocapitalize="none" autocomplete="${signup ? 'email' : 'username'}" required value="${was('email')}">
 <div class="row"><label for="password">Password</label>${signup ? '<span id="hint">At least 8 characters</span>' : canSendMail() ? `<a href="/forgot-password" target="_blank" rel="noopener">Forgot password?</a>` : ''}</div>
 <input id="password" name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required${signup ? ' minlength="8" aria-describedby="hint"' : ''}>
 <button name="action" value="${signup ? 'signup' : 'allow'}">${signup ? 'Create account and connect' : 'Sign in and connect'}</button>
 <button name="action" value="deny" class="quiet" formnovalidate>Cancel</button>
-</form>
+</form>${signup ? `<script>${ZONE_SCRIPT}</script>` : ''}
 <p class="switch">${signup ? 'Already have an account?' : 'New to SafeSpend?'} <a href="${esc(switchTo)}">${signup ? 'Sign in' : 'Create an account'}</a></p>
 </section>
 <aside>
-<div class="today" aria-hidden="true"><small>For example</small><b>₹1,967</b><span>safe to spend today</span><div class="bars">${EXAMPLE_BARS}</div></div>
+<div class="today" aria-hidden="true"><small>For example</small><b>1,967</b><span>safe to spend today</span><div class="bars">${EXAMPLE_BARS}</div></div>
 <h2>Once connected, ${app === 'Claude' ? 'Claude' : 'it'} can</h2>
 <ul><li>${TICK}See your budget and expenses</li><li>${TICK}Add, change or delete them for you</li></ul>
 <h2>It can't</h2>
@@ -414,6 +415,10 @@ ${signup ? `<label for="name">Name</label><input id="name" name="name" autocompl
 </div>
 <footer>${signup ? 'By creating an account you agree to the' : ''} <a href="/terms.html" target="_blank" rel="noopener">${signup ? 'terms' : 'Terms'}</a> ${signup ? 'and the' : '·'} <a href="/privacy.html" target="_blank" rel="noopener">${signup ? 'privacy policy' : 'Privacy policy'}</a></footer>`
 }
+
+/** The page's only script. It fills in the time zone, from which a new account also gets its currency. */
+const ZONE_SCRIPT = "document.getElementById('zone').value=Intl.DateTimeFormat().resolvedOptions().timeZone||''"
+const ZONE_SCRIPT_HASH = createHash('sha256').update(ZONE_SCRIPT).digest('base64')
 
 const mark = (path: string) =>
   `<svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`
@@ -446,8 +451,8 @@ function sendPage(res: Response, status: number, body: string, title = 'Connect 
   noStore(res)
   res.set({
     // No form-action: browsers apply it to every redirect after the form, and Claude's callback may go on
-    // to open its own app. The page runs no script and escapes all input.
-    'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'`,
+    // to open its own app. The page runs only the script with this hash and escapes all input.
+    'Content-Security-Policy': `default-src 'none'; script-src 'sha256-${ZONE_SCRIPT_HASH}'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'`,
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'no-referrer',
   })

@@ -7,10 +7,12 @@ import { Button } from '@/atoms/button'
 import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { apiErrorMessage } from '@/shared/services/api/client'
+import { deviceTimeZone } from '@/constants/currencies'
 import { authApi } from '@/shared/services/api/endpoints'
 import { prepareForAccount } from '@/shared/services/sync/identity'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 
 const schema = z
@@ -39,12 +41,13 @@ export default function RegisterPage() {
   const onSubmit = async (v: FormValues) => {
     setLoading(true)
     try {
-      const input = { name: v.name.trim(), email: v.email, password: v.password }
+      const input = { name: v.name.trim(), email: v.email, password: v.password, timeZone: deviceTimeZone() }
       // Guests upgrade in place — their on-device data is imported server-side
       const data = useDataStore.getState()
       const { user, accessToken, refreshToken } = wasGuest
         ? await authApi.upgradeGuest({
             ...input,
+            currency: useSettingsStore.getState().currency,
             snapshot: {
               expenses: data.expenses,
               categories: data.categories,
@@ -56,6 +59,7 @@ export default function RegisterPage() {
       // An upgrade keeps the local ledger (the server just imported it);
       // a plain register binds this device to the new account.
       prepareForAccount(user.id, { guestUpgrade: wasGuest })
+      useSettingsStore.getState().adoptCurrency(user.currency)
       // Guest data was bulk-imported — skip replaying the accumulated outbox.
       if (wasGuest) useDataStore.getState().flushOutbox()
       useAuthStore.getState().setSession(user, accessToken, refreshToken)

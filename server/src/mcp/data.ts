@@ -1,5 +1,6 @@
 /** Reads for the MCP tools. Everything is limited to one user, and days follow a named time zone. */
 import { prisma } from '../lib/prisma.js'
+import { settingsOf } from '../lib/settings.js'
 import { addDays, dayKey, daysInMonthOf, zonedInstant } from '../lib/zonedTime.js'
 import { budgetFor } from '../routes/budget.js'
 
@@ -21,9 +22,7 @@ export const categoriesOf = (userId: string) =>
 export const namesFrom = (list: { id: string; name: string }[]) =>
   new Map<string, string>(list.map((c) => [c.id, c.name]))
 
-export async function currencyOf(userId: string) {
-  return (await prisma.user.findUnique({ where: { id: userId } }))?.currency ?? 'INR'
-}
+export const currencyOf = async (userId: string) => (await settingsOf(userId)).currency
 
 export function view(e: ExpenseRow, names: Map<string, string>, zone: string) {
   return {
@@ -70,6 +69,7 @@ export async function getOverview(userId: string, zone: string, now = new Date()
   const spentToday = sum(todays)
   const base = {
     date: today,
+    time_zone: zone,
     currency,
     spent_today: major(spentToday),
     spent_this_month: major(spentMonth),

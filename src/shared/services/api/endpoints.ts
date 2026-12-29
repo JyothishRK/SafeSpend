@@ -18,7 +18,7 @@ interface AuthResponse {
 }
 
 export const authApi = {
-  async register(input: { name: string; email: string; password: string }) {
+  async register(input: { name: string; email: string; password: string; timeZone?: string }) {
     requireApi()
     const res = await api.post<{ data: AuthResponse }>('/auth/register', input)
     return res.data.data
@@ -48,6 +48,8 @@ export const authApi = {
     name: string
     email: string
     password: string
+    timeZone?: string
+    currency?: string
     snapshot: {
       expenses: Expense[]
       categories: Category[]
@@ -87,9 +89,10 @@ export const meApi = {
     requireApi()
     await api.delete('/me', { data: { password } })
   },
-  async update(patch: { name?: string; currency?: string; theme?: string }) {
+  async update(patch: { name?: string; currency?: string; timeZone?: string; theme?: string }) {
     requireApi()
-    await api.patch('/me', patch)
+    const res = await api.patch<{ data: { user: { currency: string; timeZone?: string | null } } }>('/me', patch)
+    return res.data.data.user
   },
   async updateNotifications(prefs: NotificationPrefs & { pushSubscription?: unknown }) {
     requireApi()
@@ -149,6 +152,8 @@ export const syncApi = {
         categories: (Category & { deletedAt?: string })[]
         budgets: Budget[]
         recurringRules?: (RecurringRule & { deletedAt?: string })[]
+        /** Missing from an older server. */
+        settings?: { currency: string } | null
         serverTime: string
       }
     }>('/sync', { params: since ? { since } : {} })

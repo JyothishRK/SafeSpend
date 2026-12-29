@@ -17,9 +17,9 @@ const json = (path, body, token) =>
 const formPost = (url, fields) => fetch(url, { method: 'POST', redirect: 'manual', body: new URLSearchParams(fields) })
 
 const password = 'testpass123'
-async function register() {
+async function register(extra = {}) {
   const email = `mcp-${randomUUID()}@test.local`
-  const { data } = await (await json('/api/v1/auth/register', { name: 'Test User', email, password })).json()
+  const { data } = await (await json('/api/v1/auth/register', { name: 'Test User', email, password, ...extra })).json()
   return { email, app: data.accessToken, appRefresh: data.refreshToken }
 }
 const me = await register()
@@ -116,7 +116,7 @@ async function connect(token) {
 }
 const call = await connect(mine.access_token)
 const tools = await call('tools')
-assert.deepEqual(tools.map((t) => t.name).sort(), ['add_expense', 'add_recurring_expense', 'create_category', 'delete_expense', 'get_overview', 'get_spending_summary', 'list_categories', 'list_expenses', 'list_recurring_expenses', 'set_budget', 'stop_recurring_expense', 'update_expense'])
+assert.deepEqual(tools.map((t) => t.name).sort(), ['add_expense', 'add_recurring_expense', 'create_category', 'delete_expense', 'get_overview', 'get_spending_summary', 'list_categories', 'list_expenses', 'list_recurring_expenses', 'set_budget', 'stop_recurring_expense', 'update_expense', 'update_settings'])
 for (const t of tools) {
   assert.ok(t.title && t.name.length <= 64 && t.description, t.name)
   const h = t.annotations
@@ -124,7 +124,7 @@ for (const t of tools) {
   assert.equal(h.destructiveHint, /^(set|update|delete|stop)_/.test(t.name), t.name)
 }
 assert.deepEqual((await call('prompts')).map((p) => p.name).sort(), ['daily_check_in', 'monthly_review', 'set_up'])
-step('lists 12 tools and 3 prompts, each with its marks')
+step('lists 13 tools and 3 prompts, each with its marks')
 
 const dayBeforeOf = (d) => new Date(Date.parse(d) - 86_400_000).toISOString().slice(0, 10)
 const today = new Date().toLocaleDateString('en-CA', { timeZone: ZONE })
@@ -197,13 +197,36 @@ assert.equal(overview.spent_today, 249.5)
 assert.equal(overview.today.length, 2)
 step('takes a retry for a retry and refuses bad input')
 
-const other = await register()
+const other = await register({ timeZone: 'America/New_York' })
 const theirs = await connect((await signIn(other)).access_token)
 assert.equal((await theirs('get_overview')).today.length, 0)
 for (const [name, extra] of [['delete_expense', {}], ['update_expense', { title: 'mine' }], ['stop_recurring_expense', {}]]) assert.match((await theirs(name, { id: name === 'stop_recurring_expense' ? rent.recurring.id : lunch.expense.id, ...extra })).error, /not found/)
 assert.equal((await call('delete_expense', { id: lunch.expense.id })).deleted, true)
 assert.equal((await call('list_expenses')).expenses.length, 1)
 step('keeps accounts apart, and deletes')
+
+// Currency and time zone: from the browser at sign-up, then changed by Claude, and the app follows
+const theirApp = { authorization: `Bearer ${other.app}`, 'content-type': 'application/json' }
+const synced = async () => (await (await fetch(`${BASE}/api/v1/sync`, { headers: theirApp })).json()).data.settings.currency
+const shown = async () => { const o = await theirs('get_overview'); return [o.currency, o.time_zone] }
+assert.deepEqual([...(await shown()), await synced()], ['USD', 'America/New_York', 'USD'])
+const changed = await theirs('update_settings', { currency: 'eur', time_zone: 'Europe/Paris' })
+assert.deepEqual([changed.currency, changed.time_zone, changed.before.currency], ['EUR', 'Europe/Paris', 'USD'])
+assert.match(changed.note, /not converted/)
+assert.equal(await synced(), 'EUR')
+assert.equal((await theirs('update_settings', { currency: 'EUR' })).note, undefined)
+assert.match((await theirs('update_settings', { currency: 'XYZ' })).error, /ISO 4217/)
+assert.match((await theirs('update_settings', { time_zone: 'Mars/Base' })).error, /Unknown time zone/)
+assert.match((await theirs('update_settings')).error, /Nothing to change/)
+const patch = async (body) => { const r = await fetch(`${BASE}/api/v1/me`, { method: 'PATCH', headers: theirApp, body: JSON.stringify(body) }); return r.ok ? (await r.json()).data.user : r.status }
+assert.equal((await patch({ currency: 'GBP', timeZone: 'Europe/London' })).timeZone, 'Europe/London')
+assert.deepEqual(await shown(), ['GBP', 'Europe/London'])
+assert.equal(await patch({ currency: 'XYZ' }), 400)
+assert.equal((await patch({ timeZone: 'Mars/Base' })).timeZone, 'Europe/London', 'an unknown zone changes nothing')
+assert.equal((await call('get_overview')).currency, 'INR', 'an app version that sends no zone stays in rupees')
+const csv = await (await fetch(`${BASE}/api/v1/export`, { headers: theirApp })).text()
+assert.match(csv, /^Date,Time/)
+step('takes currency and time zone from the browser, and Claude can change them')
 
 const refresh = (t) => formPost(as.token_endpoint, { grant_type: 'refresh_token', client_id, refresh_token: t })
 const next = await (await refresh(mine.refresh_token)).json()
@@ -232,10 +255,16 @@ const short = await signup({ email: newcomer, password: 'short' })
 assert.equal(short.status, 400)
 const shortPage = await short.text()
 assert.ok(shortPage.includes('at least 8 characters') && shortPage.includes('New &lt;b&gt;') && !shortPage.includes('value="short"'))
-const welcomed = await signup({ email: newcomer })
+const signupPage = await fetch(`${as.authorization_endpoint}?${new URLSearchParams({ ...params(challenge), screen: 'signup' })}`)
+const script = /<script>(.*?)<\/script>/.exec(await signupPage.text())[1]
+assert.ok(signupPage.headers.get('content-security-policy').includes(`script-src 'sha256-${createHash('sha256').update(script).digest('base64')}'`), 'only that script may run')
+const welcomed = await signup({ email: newcomer, timeZone: 'Asia/Tokyo' })
 assert.equal(welcomed.status, 303)
 const started = await (await exchange(new URL(welcomed.headers.get('location')).searchParams.get('code'), verifier)).json()
-assert.equal((await (await connect(started.access_token))('list_categories')).categories.length, 10)
+const starter = await connect(started.access_token)
+assert.equal((await starter('list_categories')).categories.length, 10)
+const tokyo = await starter('get_overview')
+assert.deepEqual([tokyo.currency, tokyo.time_zone, tokyo.date], ['JPY', 'Asia/Tokyo', new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tokyo' })])
 assert.equal((await signup({ email: newcomer })).status, 409)
 step('opens an account from the connect page')
 

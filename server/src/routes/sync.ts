@@ -18,11 +18,12 @@ syncRouter.get('/', async (req, res) => {
   // Taken before reading, with some overlap, so that a row another client (such as Claude) saves during
   // this pull comes with the next one. Clients merge by id, so a row that comes twice does no harm.
   const serverTime = new Date(Date.now() - 5_000).toISOString()
-  const [expenses, categories, budgets, recurringRules] = await Promise.all([
+  const [expenses, categories, budgets, recurringRules, settings] = await Promise.all([
     prisma.expense.findMany({ where: { userId: req.userId, ...changedSince } }),
     prisma.category.findMany({ where: { userId: req.userId, ...changedSince } }),
     prisma.budget.findMany({ where: { userId: req.userId, ...changedSince } }),
     prisma.recurringRule.findMany({ where: { userId: req.userId, ...changedSince } }),
+    prisma.user.findUnique({ where: { id: req.userId }, select: { currency: true } }),
   ])
-  ok(res, { expenses, categories, budgets, recurringRules, serverTime })
+  ok(res, { expenses, categories, budgets, recurringRules, settings, serverTime })
 })

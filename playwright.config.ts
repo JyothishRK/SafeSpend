@@ -6,6 +6,8 @@ export default defineConfig({
   reporter: 'html',
   use: {
     baseURL: 'http://localhost:5173',
+    // The app takes its currency from the time zone, and the tests read rupees.
+    timezoneId: 'Asia/Kolkata',
     viewport: { width: 390, height: 844 },
     trace: 'on-first-retry',
   },

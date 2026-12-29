@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
+import { isCurrency } from '../lib/currencies.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
@@ -9,6 +10,7 @@ import { pushSubscriptionSchema } from '../lib/pushSubscription.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { requireAuth } from '../middleware/auth.js'
 import * as limits from '../middleware/limits.js'
+import { deviceTimeZone } from './auth.js'
 
 export const meRouter = Router()
 meRouter.use(requireAuth)
@@ -28,7 +30,8 @@ meRouter.patch('/', async (req, res) => {
     .object({
       name: z.string().trim().min(2).max(80).optional(),
       avatarUrl: z.string().url().max(500).nullish(),
-      currency: z.string().length(3).optional(),
+      currency: z.string().refine(isCurrency, 'Unknown currency').optional(),
+      timeZone: deviceTimeZone,
       theme: z.enum(['system', 'light', 'dark']).optional(),
     })
     .parse(req.body)
