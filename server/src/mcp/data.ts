@@ -2,6 +2,7 @@
 import { prisma } from '../lib/prisma.js'
 import { settingsOf } from '../lib/settings.js'
 import { floorAmount, fromMajor, sumOf, tidy, toMajor as major } from '../lib/amount.js'
+import { safeLeftToday } from '../lib/budget.js'
 import { exact, summed, totalOf } from '../lib/storedAmount.js'
 import { addDays, dayKey, daysInMonthOf, zonedInstant } from '../lib/zonedTime.js'
 import { budgetFor } from '../routes/budget.js'
@@ -82,11 +83,10 @@ export async function getOverview(userId: string, zone: string, now = new Date()
   // Same rules as getBudgetSummary in the app's src/shared/lib/budget.ts.
   const budget = exact(budgetRow)
   const before = tidy(spentMonth - spentToday)
-  const safeToday = Math.max(0, floorAmount((budget - before) / (days - date + 1), currency))
   return {
     ...base,
     budget: major(budget),
-    safe_left_today: major(Math.max(0, safeToday - spentToday)),
+    safe_left_today: major(safeLeftToday(budget, spentMonth, spentToday, date, days, currency)),
     left_this_month: major(tidy(budget - spentMonth)),
     saved_so_far: major(floorAmount(budget / days, currency) * (date - 1) - before),
   }
