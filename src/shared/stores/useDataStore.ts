@@ -4,6 +4,7 @@ import { endOfDay, startOfDay } from 'date-fns'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import type { Budget, Category, Expense, OutboxOp, RecurringFrequency, RecurringRule } from '@/types'
 import { initialNextRun } from '@/shared/lib/recurring'
+import { fromWire } from '@/shared/lib/amount'
 import { scheduleSync } from '@/shared/services/sync/outbox'
 import { toast } from '@/shared/stores/useToastStore'
 
@@ -12,10 +13,10 @@ export type CategoryInput = Omit<Category, 'id' | 'isDefault' | 'sortOrder'>
 
 /** Rows as returned by GET /sync — soft-deleted rows carry deletedAt. */
 export interface RemoteSnapshot {
-  expenses: (Expense & { deletedAt?: string | null })[]
+  expenses: (Expense & { deletedAt?: string | null; thousandths?: number })[]
   categories: (Category & { deletedAt?: string | null })[]
-  budgets: Budget[]
-  recurringRules?: (RecurringRule & { deletedAt?: string | null })[]
+  budgets: (Budget & { thousandths?: number })[]
+  recurringRules?: (RecurringRule & { deletedAt?: string | null; thousandths?: number })[]
   serverTime: string
 }
 
@@ -397,6 +398,7 @@ export const useDataStore = create<DataState>()(
               const { deletedAt: _d, ...rest } = row
               expenseById.set(row.id, {
                 ...rest,
+                amount: fromWire(row),
                 note: rest.note ?? undefined,
                 merchant: rest.merchant ?? undefined,
                 location: rest.location ?? undefined,
@@ -420,7 +422,7 @@ export const useDataStore = create<DataState>()(
           const budgets = { ...s.budgets }
           for (const b of remote.budgets) {
             if (isProtected(pBudget, b.month)) continue
-            budgets[b.month] = { month: b.month, amount: b.amount, updatedAt: b.updatedAt }
+            budgets[b.month] = { month: b.month, amount: fromWire(b), updatedAt: b.updatedAt }
           }
           const ruleById = new Map(s.recurringRules.map((r) => [r.id, r]))
           for (const row of remote.recurringRules ?? []) {
@@ -430,6 +432,7 @@ export const useDataStore = create<DataState>()(
               const { deletedAt: _d, ...rest } = row
               ruleById.set(row.id, {
                 ...rest,
+                amount: fromWire(row),
                 note: rest.note ?? undefined,
                 merchant: rest.merchant ?? undefined,
                 lastRunAt: rest.lastRunAt ?? undefined,

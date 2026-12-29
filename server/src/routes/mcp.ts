@@ -4,6 +4,7 @@
  */
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import { Router, type NextFunction, type Request, type Response } from 'express'
+import { env } from '../env.js'
 import { isSessionLive } from '../lib/sessions.js'
 import { verifyMcpToken } from '../lib/tokens.js'
 import { buildServer } from '../mcp/server.js'
@@ -12,6 +13,14 @@ import { MCP_URL, RESOURCE_METADATA_URL } from './oauth.js'
 
 async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
+  // Every answer is the maintenance message, so the token's validity is not checked: an expired one would
+  // send Claude to renew it, which fails now. A Bearer header of the right shape is still required, so a
+  // client that was never signed in gets the usual 401, not a free answer.
+  if (env.maintenance && header?.startsWith('Bearer ') && header.length > 7) {
+    req.userId = ''
+    next()
+    return
+  }
   let token: ReturnType<typeof verifyMcpToken> | null = null
   try {
     if (header?.startsWith('Bearer ')) token = verifyMcpToken(header.slice(7), MCP_URL)
@@ -36,7 +45,10 @@ async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
 export const mcpRouter = Router()
 mcpRouter.use(limits.mcpUnauthenticated)
 
-mcpRouter.post('/', requireMcpAuth, limits.mcpCalls, async (req, res) => {
+// In maintenance nobody is identified, and one limit would be shared by all.
+const perUser = env.maintenance ? [] : [limits.mcpCalls]
+
+mcpRouter.post('/', requireMcpAuth, ...perUser, async (req, res) => {
   const server = buildServer(req.userId)
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
   res.on('close', () => {

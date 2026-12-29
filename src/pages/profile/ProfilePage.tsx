@@ -226,7 +226,7 @@ export default function ProfilePage() {
       return
     }
     const sorted = expenses.slice().sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
-    downloadFile(expensesToCsv(sorted, categories), `safespend-${format(new Date(), 'yyyy-MM-dd')}.csv`)
+    downloadFile(expensesToCsv(sorted, categories, currency), `safespend-${format(new Date(), 'yyyy-MM-dd')}.csv`)
     toast(`Exported ${expenses.length} expenses`, 'success')
   }
 
@@ -300,6 +300,7 @@ export default function ProfilePage() {
 
   return (
     <motion.div className="space-y-8" variants={STAGGER} initial="hidden" animate="show">
+      <h1 className="sr-only">Profile</h1>
       <motion.header variants={reduceMotion ? FADE : RISE} className="flex items-center gap-4 pt-2">
         <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-muted text-[18px] font-semibold tracking-[-0.01em] text-foreground">
           {initials || '?'}

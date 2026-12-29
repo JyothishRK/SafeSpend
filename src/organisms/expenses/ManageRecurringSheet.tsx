@@ -4,7 +4,7 @@ import { Button } from '@/atoms/button'
 import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
-import { amountProblem, currencySymbol, toMajorString, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, hasThreeDecimals, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
@@ -42,14 +42,14 @@ export function ManageRecurringSheet({
 
   useEffect(() => {
     if (rule) {
-      setAmount(toMajorString(rule.amount))
+      setAmount(toMajorString(rule.amount, currency))
       setFrequency(rule.frequency)
       setEvery(String(rule.interval))
     }
-  }, [rule])
+  }, [rule, currency])
 
   const intervalOk = validInterval(every)
-  const problem = amountProblem(toMinor(amount))
+  const problem = amountProblem(toMinor(amount, currency))
 
   return (
     <>
@@ -70,7 +70,7 @@ export function ManageRecurringSheet({
                     id="recur-amount"
                     type="number"
                     inputMode="decimal"
-                    step="0.01"
+                    step={hasThreeDecimals(currency) ? '0.001' : '0.01'}
                     min="0"
                     style={{ width: `${Math.max(amount.length, 1) + 0.5}ch` }}
                     className="num-display h-14 max-w-[calc(100%-2.5rem)] min-w-0 [appearance:textfield] rounded-none border-0 bg-transparent px-0 text-[44px] caret-primary focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
@@ -127,7 +127,7 @@ export function ManageRecurringSheet({
                 </p>
               )}
 
-              {toMinor(amount) > 0 && problem && (
+              {toMinor(amount, currency) > 0 && problem && (
                 <p role="alert" className="mt-1 text-[12px] text-destructive">{problem}</p>
               )}
 
@@ -139,7 +139,7 @@ export function ManageRecurringSheet({
                   onClick={() => {
                     setSaving(true)
                     useDataStore.getState().updateRecurringRule(rule.id, {
-                      amount: toMinor(amount),
+                      amount: toMinor(amount, currency),
                       frequency,
                       interval: Number(every),
                     })

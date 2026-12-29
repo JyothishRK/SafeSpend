@@ -1,4 +1,5 @@
 /** Server-side mirror of the frontend's one-true budget math (src/lib/budget.ts). */
+import { floorAmount, tidy } from './amount.js'
 
 export function daysInMonth(date: Date): number {
   return new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate()
@@ -13,6 +14,24 @@ export function monthRange(date: Date): { start: Date; end: Date } {
     start: new Date(date.getFullYear(), date.getMonth(), 1),
     end: new Date(date.getFullYear(), date.getMonth() + 1, 0, 23, 59, 59, 999),
   }
+}
+
+/**
+ * What is still safe to spend today, as the app and Claude show it: the month's budget left before today,
+ * shared over the days that remain (today included), less what was already spent today.
+ * `date` is the day of the month and `days` the days in it. Never negative.
+ */
+export function safeLeftToday(
+  budget: number,
+  spentMonth: number,
+  spentToday: number,
+  date: number,
+  days: number,
+  currency = '',
+): number {
+  const before = tidy(spentMonth - spentToday)
+  const safeToday = Math.max(0, floorAmount((budget - before) / (days - date + 1), currency))
+  return Math.max(0, safeToday - spentToday)
 }
 
 export interface BudgetSummary {
@@ -36,12 +55,13 @@ export function budgetSummary(
   spentMonth: number,
   spentToday: number,
   now: Date,
+  currency = '',
 ): BudgetSummary {
   const b = budget ?? 0
-  const remainingBudget = b - spentMonth
+  const remainingBudget = tidy(b - spentMonth)
   const remainingDays = daysInMonth(now) - now.getDate() + 1
-  const dailyLimit = b > 0 ? Math.floor(b / daysInMonth(now)) : 0
-  const savings = dailyLimit * (now.getDate() - 1) - (spentMonth - spentToday)
+  const dailyLimit = b > 0 ? floorAmount(b / daysInMonth(now), currency) : 0
+  const savings = tidy(dailyLimit * (now.getDate() - 1) - (spentMonth - spentToday))
   const utilization = b > 0 ? spentMonth / b : 0
   const projectedSpend = Math.round((spentMonth / now.getDate()) * daysInMonth(now))
 
