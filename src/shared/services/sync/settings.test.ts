@@ -79,6 +79,41 @@ describe('currency and time zone', () => {
     expect(settings()).toMatchObject({ currency: 'USD', currencyChanged: false })
   })
 
+  describe('on a device with nothing saved', () => {
+    const start = async (timeZone: string) => {
+      deviceIn(timeZone)
+      vi.resetModules()
+      return (await import('@/shared/stores/useSettingsStore')).useSettingsStore.getState().currency
+    }
+    beforeEach(() => localStorage.clear())
+
+    it('keeps the detected currency when the device moves', async () => {
+      expect(await start('America/New_York')).toBe('USD')
+      expect(await start('Europe/London')).toBe('USD')
+    })
+
+    it('starts when storage is blocked or full', async () => {
+      for (const method of ['getItem', 'setItem'] as const) {
+        const spy = vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+          throw new DOMException('no', 'QuotaExceededError')
+        })
+        expect(await start('America/New_York')).toBe('USD')
+        spy.mockRestore()
+      }
+    })
+
+    it('keeps rupees for entries made before currencies were detected, and only for those', async () => {
+      const enter = (updatedAt: string) =>
+        localStorage.setItem('safespend-data', JSON.stringify({ state: { expenses: [], budgets: { '2026-12': { updatedAt } } }, version: 1 }))
+      enter('2026-12-01T10:00:00.000Z')
+      expect(await start('America/New_York')).toBe('INR')
+      expect(await start('America/New_York')).toBe('INR')
+      localStorage.clear()
+      enter('2026-12-29T06:00:00.000Z')
+      expect(await start('America/New_York')).toBe('USD')
+    })
+  })
+
   it('sends on a currency that an earlier version kept to the device', async () => {
     const load = async (currency: string) => {
       localStorage.setItem('safespend-settings', JSON.stringify({ state: { currency }, version: 0 }))

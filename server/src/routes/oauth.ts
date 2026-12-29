@@ -408,7 +408,7 @@ ${signup ? `<input type="hidden" name="timeZone" id="zone"><label for="name">Nam
 <aside>
 <div class="today" aria-hidden="true"><small>For example</small><b>1,967</b><span>safe to spend today</span><div class="bars">${EXAMPLE_BARS}</div></div>
 <h2>Once connected, ${app === 'Claude' ? 'Claude' : 'it'} can</h2>
-<ul><li>${TICK}See your budget and expenses</li><li>${TICK}Add, change or delete them for you</li></ul>
+<ul><li>${TICK}See your budget and expenses</li><li>${TICK}Add, change or delete them for you</li><li>${TICK}Change your currency and time zone</li></ul>
 <h2>It can't</h2>
 <ul class="no"><li>${CROSS}Move money or reach your bank</li><li>${CROSS}See your password</li></ul>
 <p>Sign it out at any time in SafeSpend, under Profile.</p>

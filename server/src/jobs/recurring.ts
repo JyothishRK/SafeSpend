@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type { RecurringRule } from '@prisma/client'
 import cron from 'node-cron'
-import { advanceNextRun } from '../lib/recurring.js'
+import { env } from '../env.js'
+import { advanceNextRun, dayOfMonthAt, skipTo, type Frequency } from '../lib/recurring.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { prisma } from '../lib/prisma.js'
 import { runSafely } from './run.js'
@@ -9,6 +10,8 @@ import { runSafely } from './run.js'
 const PAGE = 200
 const MAX_PAGES = 25
 const MAX_PER_USER = 100
+/** No real rule is older. One that is could not be counted on, and would take up a place every hour. */
+const EARLIEST = new Date('2000-01-01')
 /** Occurrences missed longer ago, such as while a rule was paused, are skipped and not recorded late. */
 const MAX_LATE_MS = 62 * 86_400_000
 
@@ -19,24 +22,26 @@ const MAX_LATE_MS = 62 * 86_400_000
 export async function processRecurringRules(): Promise<number> {
   const now = new Date()
   const setAside: string[] = []
+  const doneForNow: string[] = []
   const perUser = new Map<string, number>()
   let created = 0
   for (let page = 0; page < MAX_PAGES; page++) {
     const due = await prisma.recurringRule.findMany({
-      where: { active: true, deletedAt: null, nextRunAt: { lte: now }, id: { notIn: setAside } },
+      where: { active: true, deletedAt: null, nextRunAt: { gte: EARLIEST, lte: now }, id: { notIn: setAside }, userId: { notIn: doneForNow } },
       orderBy: [{ nextRunAt: 'asc' }, { id: 'asc' }],
       take: PAGE,
+      include: { user: { select: { timeZone: true } } },
     })
     if (due.length === 0) break
     for (const rule of due) {
       const runs = (perUser.get(rule.userId) ?? 0) + 1
+      perUser.set(rule.userId, runs)
       if (runs > MAX_PER_USER) {
-        setAside.push(rule.id) // the rest comes with the next run
+        if (!doneForNow.includes(rule.userId)) doneForNow.push(rule.userId) // the rest comes with the next run
         continue
       }
-      perUser.set(rule.userId, runs)
       try {
-        if (await runRule(rule)) created++
+        if (await runRule(rule, rule.user.timeZone ?? env.timeZone)) created++
       } catch (err) {
         setAside.push(rule.id)
         console.error('[recurring] a rule failed:', err instanceof Error ? err.message : err)
@@ -48,7 +53,7 @@ export async function processRecurringRules(): Promise<number> {
 }
 
 /** Records one occurrence and moves the rule on. A rule whose category is gone goes to "Others", or is paused without one. */
-async function runRule(rule: RecurringRule): Promise<boolean> {
+async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> {
   const cat = await prisma.category.findUnique({
     where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
   })
@@ -59,22 +64,22 @@ async function runRule(rule: RecurringRule): Promise<boolean> {
     })
     if (others && !others.deletedAt && rule.categoryId !== FALLBACK_CATEGORY_ID) {
       await prisma.recurringRule.update({ where: { id: rule.id }, data: { categoryId: FALLBACK_CATEGORY_ID } })
-      return runRule({ ...rule, categoryId: FALLBACK_CATEGORY_ID })
+      return runRule({ ...rule, categoryId: FALLBACK_CATEGORY_ID }, timeZone)
     }
     await prisma.recurringRule.update({ where: { id: rule.id }, data: { active: false } })
     return false
   }
 
   const expenseId = randomUUID()
-  const after = (from: Date) =>
-    advanceNextRun(from, rule.frequency as 'daily' | 'weekly' | 'monthly', rule.interval, rule.dayOfWeek, rule.dayOfMonth)
-  let occurredAt = new Date(rule.nextRunAt)
-  while (occurredAt.getTime() < Date.now() - MAX_LATE_MS) occurredAt = after(occurredAt)
+  const frequency = rule.frequency as Frequency
+  const dayOfMonth = rule.dayOfMonth ?? (frequency === 'monthly' ? dayOfMonthAt(rule.nextRunAt, timeZone) : null)
+  const cutoff = new Date(Date.now() - MAX_LATE_MS)
+  const occurredAt = skipTo(cutoff, rule.nextRunAt, frequency, rule.interval, timeZone, dayOfMonth)
   if (occurredAt.getTime() > Date.now()) {
-    await prisma.recurringRule.update({ where: { id: rule.id }, data: { nextRunAt: occurredAt } })
+    await prisma.recurringRule.update({ where: { id: rule.id }, data: { nextRunAt: occurredAt, dayOfMonth } })
     return false
   }
-  const nextRunAt = after(occurredAt)
+  const nextRunAt = advanceNextRun(occurredAt, frequency, rule.interval, timeZone, dayOfMonth)
 
   await prisma.$transaction([
     prisma.expense.create({
@@ -94,7 +99,7 @@ async function runRule(rule: RecurringRule): Promise<boolean> {
     }),
     prisma.recurringRule.update({
       where: { id: rule.id },
-      data: { lastRunAt: occurredAt, nextRunAt },
+      data: { lastRunAt: occurredAt, nextRunAt, dayOfMonth },
     }),
   ])
   return true

@@ -25,6 +25,22 @@ interface SettingsState {
   setCategoryBudget: (categoryId: string, amount: number | null) => void
 }
 
+const STORAGE = 'safespend-settings'
+
+/** Since then, a new device starts in the currency of its time zone. Before, it was the rupee. */
+const DETECTED_SINCE = '2026-12-29T05:35:00.000Z'
+
+/** Whether something on this device was entered while every amount was in rupees. */
+function hasOlderEntries(): boolean {
+  const { state } = JSON.parse(localStorage.getItem('safespend-data') ?? '{}') as {
+    state?: { expenses?: { createdAt: string }[]; budgets?: Record<string, { updatedAt: string }> }
+  }
+  return [
+    ...(state?.expenses ?? []).map((e) => e.createdAt),
+    ...Object.values(state?.budgets ?? {}).map((b) => b.updatedAt),
+  ].some((at) => at < DETECTED_SINCE)
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -45,7 +61,8 @@ export const useSettingsStore = create<SettingsState>()(
       setCurrency: (currency) => set({ currency, currencyChanged: true }),
       adoptCurrency: (currency) =>
         set((s) => (isCurrency(currency) && !s.currencyChanged ? { currency } : {})),
-      forgetAccount: () => set({ currency: detectCurrency(), currencyChanged: false }),
+      forgetAccount: () =>
+        set({ currency: detectCurrency(), currencyChanged: false, reportedTimeZone: null }),
       setNotifications: (patch) =>
         set((s) => ({ notifications: { ...s.notifications, ...patch } })),
       setCategoryBudget: (categoryId, amount) =>
@@ -55,7 +72,7 @@ export const useSettingsStore = create<SettingsState>()(
         }),
     }),
     {
-      name: 'safespend-settings',
+      name: STORAGE,
       version: 1,
       // v0 kept the currency on the device only, so one chosen there still has to reach the account.
       migrate: (persisted) => {
@@ -65,6 +82,13 @@ export const useSettingsStore = create<SettingsState>()(
     },
   ),
 )
+
+// Saved at once: a currency that is only detected would change on a trip, and relabel every amount.
+try {
+  if (localStorage.getItem(STORAGE) === null) useSettingsStore.setState(hasOlderEntries() ? { currency: 'INR' } : {})
+} catch {
+  // Storage is blocked or full. The app still works, and nothing entered would be kept either.
+}
 
 /** Apply theme class to <html>; index.html does the same pre-paint. */
 export function applyTheme(theme: Theme) {

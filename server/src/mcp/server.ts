@@ -378,7 +378,9 @@ export function buildServer(userId: string) {
           return { saved: false, message: 'The same recurring expense already exists.', recurring: ruleView(twin, names, zone) }
         }
         countWrite(userId)
-        const nextRunAt = zonedInstant(input.first_date, zone, 9)
+        // The hourly job counts on by the account's calendar, so the first day is on it too.
+        const { currency, timeZone: home } = await settingsOf(userId)
+        const nextRunAt = zonedInstant(input.first_date, home, 9)
         const rule = await prisma.recurringRule.create({
           data: {
             userId,
@@ -389,13 +391,12 @@ export function buildServer(userId: string) {
             paymentMethod: input.payment_method,
             frequency: input.frequency,
             interval: input.every,
-            // The server's day, by which the hourly job counts on. East of UTC+9 it is the day before.
-            dayOfWeek: input.frequency === 'weekly' ? nextRunAt.getDay() : null,
-            dayOfMonth: input.frequency === 'monthly' ? nextRunAt.getDate() : null,
+            dayOfWeek: input.frequency === 'weekly' ? new Date(input.first_date).getUTCDay() : null,
+            dayOfMonth: input.frequency === 'monthly' ? Number(input.first_date.slice(8)) : null,
             nextRunAt,
           },
         })
-        return { saved: true, currency: await currencyOf(userId), recurring: ruleView(rule, names, zone) }
+        return { saved: true, currency, recurring: ruleView(rule, names, home) }
       }),
   )
 
@@ -436,7 +437,7 @@ export function buildServer(userId: string) {
     {
       title: 'Change currency or time zone',
       description:
-        "Change the account's currency, its time zone, or both, here and in the app. Amounts already saved keep their numbers and are not converted. get_overview shows the current ones.",
+        "Change the account's currency, its time zone, or both. The app shows the new currency too. Amounts already saved keep their numbers and are not converted. The time zone is for Claude, reminders, recurring expenses and exports. The app's own screens follow the clock of the device, and a sign-in on a new device sets the time zone to that device's. get_overview shows the current ones.",
       inputSchema: {
         currency: z.string().trim().max(10).optional().describe('ISO 4217 code, such as USD, EUR or INR'),
         time_zone: timeZone.describe('IANA time zone, such as America/New_York. It decides when a day starts.'),

@@ -11,6 +11,8 @@ import * as limits from '../middleware/limits.js'
 /** Files are built in memory, and a PDF or workbook holds up other requests while it is. */
 const MAX_ROWS = { csv: 50_000, xlsx: 10_000, pdf: 2_000 } as const
 
+const day = z.string().date().regex(/^20/, 'Expected a year from 2000 to 2099')
+
 export const exportRouter = Router()
 exportRouter.use(requireAuth)
 
@@ -18,8 +20,8 @@ exportRouter.get('/', limits.exports_, async (req, res) => {
   const q = z
     .object({
       format: z.enum(['csv', 'xlsx', 'pdf']).default('csv'),
-      from: z.string().date().optional(),
-      to: z.string().date().optional(),
+      from: day.optional(),
+      to: day.optional(),
     })
     .parse(req.query)
 

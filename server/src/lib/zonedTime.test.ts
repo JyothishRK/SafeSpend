@@ -19,6 +19,11 @@ describe('zonedTime', () => {
     expect(zonedInstant('2026-11-02', 'America/New_York').toISOString()).toBe('2026-11-02T05:00:00.000Z')
   })
 
+  it('starts a day that has no midnight at 1:00', () => {
+    expect(zonedInstant('2026-09-06', 'America/Santiago').toISOString()).toBe('2026-09-06T04:00:00.000Z')
+    expect(zonedInstant('2026-09-07', 'America/Santiago').toISOString()).toBe('2026-09-07T03:00:00.000Z')
+  })
+
   it('counts days across months and leap years', () => {
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
     expect(daysInMonthOf('2028-02-10')).toBe(29)

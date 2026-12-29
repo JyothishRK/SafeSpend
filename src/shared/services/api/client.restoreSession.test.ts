@@ -47,10 +47,11 @@ describe('restoreSession', () => {
     vi.stubEnv('VITE_API_URL', 'http://localhost:4000')
     const { useAuthStore } = await import('@/shared/stores/useAuthStore')
     await useAuthStore.persist.rehydrate()
+    const token = fakeJwt(inFuture())
     useAuthStore.setState({
       mode: 'authenticated',
       user: { id: 'u1', name: 'Ada', email: 'a@b.com' },
-      accessToken: fakeJwt(inFuture()),
+      accessToken: token,
     })
 
     const { restoreSession, api } = await import('./client')
@@ -58,7 +59,7 @@ describe('restoreSession', () => {
 
     expect(await restoreSession()).toBe(true)
     expect(post).not.toHaveBeenCalled()
-    expect(useAuthStore.getState().accessToken).toBe(fakeJwt(inFuture()))
+    expect(useAuthStore.getState().accessToken).toBe(token)
   })
 
   it('restores a persisted unexpired token after rehydrate with no network call', async () => {

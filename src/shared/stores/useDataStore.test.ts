@@ -47,3 +47,23 @@ describe('addExpenses', () => {
     expect(scheduleSync).not.toHaveBeenCalled()
   })
 })
+
+describe('a monthly rule', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('keeps the day it was made on, also from a shorter month', () => {
+    vi.useFakeTimers({ now: new Date(2027, 0, 31, 10) })
+    const { addRecurringRule, updateRecurringRule } = useDataStore.getState()
+    const { title, amount, categoryId, paymentMethod } = input('Rent')
+    const rule = addRecurringRule({ title, amount, categoryId, paymentMethod, frequency: 'monthly' })
+    expect(rule.dayOfMonth).toBe(31)
+    expect(new Date(rule.nextRunAt).getDate()).toBe(28)
+    const saved = () => useDataStore.getState().recurringRules.find((r) => r.id === rule.id)
+    vi.setSystemTime(new Date(2027, 1, 10))
+    updateRecurringRule(rule.id, { amount: 200, frequency: 'monthly', interval: 1 }) // as the form sends it
+    expect(saved()).toMatchObject({ amount: 200, dayOfMonth: 31, nextRunAt: rule.nextRunAt })
+    updateRecurringRule(rule.id, { interval: 2 })
+    expect(new Date(saved()!.nextRunAt).getDate()).toBe(28)
+    expect(addRecurringRule({ title, amount, categoryId, paymentMethod, frequency: 'weekly' }).dayOfMonth).toBeUndefined()
+  })
+})

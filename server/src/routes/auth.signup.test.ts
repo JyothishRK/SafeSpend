@@ -24,9 +24,13 @@ describe('a new account', () => {
     await expect(signUp({ currency: 'XYZ' })).rejects.toThrow('Unknown currency')
   })
 
-  it('is not stopped by an unknown time zone, and leaves the rest to the database', async () => {
-    for (const more of [{}, { timeZone: '' }, { timeZone: 'Mars/Base' }, { timeZone: 7 }]) {
-      expect(await signUp(more)).toEqual({ currency: undefined, timeZone: undefined })
+  it('is not stopped by an unknown time zone, and starts in dollars', async () => {
+    for (const timeZone of ['', 'Etc/Unknown', 7]) {
+      expect(await signUp({ timeZone })).toEqual({ currency: 'USD', timeZone: null })
     }
+  })
+
+  it('from an app version that reports no time zone gets what the database has', async () => {
+    expect(await signUp({})).toEqual({ currency: undefined, timeZone: undefined })
   })
 })

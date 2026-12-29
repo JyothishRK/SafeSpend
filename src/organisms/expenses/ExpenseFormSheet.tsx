@@ -19,7 +19,7 @@ import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
 import { SPRING_SNAPPY } from '@/shared/lib/motion'
-import { currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
 import { suggestExpenses, type ExpenseSuggestion } from '@/shared/lib/suggest'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
@@ -37,7 +37,10 @@ const schema = z
     amount: z
       .string()
       .min(1, 'Enter an amount')
-      .refine((v) => Number.parseFloat(v) > 0, 'Amount must be greater than 0'),
+      .superRefine((v, ctx) => {
+        const problem = v && amountProblem(toMinor(v))
+        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem })
+      }),
     title: z.string().trim().min(1, 'Give it a short title'),
     categoryId: z.string().min(1, 'Pick a category'),
     date: z.string().min(1),
@@ -170,7 +173,7 @@ export function ExpenseFormSheet() {
     if (!isSplit) return
     const share = shareMinor(splitTotal, splitPeople)
     const next = share === null ? '' : toMajorString(share)
-    if (form.getValues('amount') !== next) form.setValue('amount', next, { shouldDirty: true })
+    if (form.getValues('amount') !== next) form.setValue('amount', next, { shouldDirty: true, shouldValidate: form.formState.isSubmitted })
   }, [isSplit, splitTotal, splitPeople, form])
 
   const onSubmit = (v: FormValues) => {
@@ -306,7 +309,7 @@ export function ExpenseFormSheet() {
               />
             </div>
             {isSplit && <p className="mt-1 text-[12px] text-muted-foreground">Your share of the split bill</p>}
-            {err.amount && <p className={ERROR}>{err.amount.message}</p>}
+            {err.amount && <p role="alert" className={ERROR}>{err.amount.message}</p>}
           </div>
 
           <div className="pb-2">
