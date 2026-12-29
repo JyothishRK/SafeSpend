@@ -1,4 +1,6 @@
+import { rootCertificates } from 'node:tls'
 import type { PoolConfig } from 'pg'
+import { SUPABASE_CA } from './supabaseCa.js'
 
 /** A lone % is taken as it is, as Prisma's engine did. */
 const decode = (text: string) => {
@@ -32,9 +34,9 @@ export function databaseConfig(url: string): { pool: PoolConfig; schema?: string
       user: decode(u.username),
       password: decode(u.password),
       database: decode(u.pathname.slice(1)),
-      // Always encrypted off this machine. The pooler's certificate comes from Supabase's own authority,
-      // which Node does not know, so it is not checked. Prisma's engine did not check it either.
-      ssl: LOCAL.has(u.hostname) ? undefined : { rejectUnauthorized: false },
+      // Always encrypted off this machine, and only with a server that proves its name. Supabase signs with its
+      // own authority, which Node does not know.
+      ssl: LOCAL.has(u.hostname) ? undefined : { ca: [...rootCertificates, SUPABASE_CA] },
       max: 10,
       connectionTimeoutMillis: 10_000,
       // A connection that died silently would otherwise hold its request forever.

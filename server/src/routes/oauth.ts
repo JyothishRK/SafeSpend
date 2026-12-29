@@ -18,7 +18,7 @@ import { ICON_SVG } from '../lib/icon.js'
 import { canSendMail } from '../lib/mail.js'
 import { checkLogin } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
-import { forgetSessions } from '../lib/sessions.js'
+import { endSession, renewSession } from '../lib/refresh.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
 import * as limits from '../middleware/limits.js'
 import { createUser, registerSchema, requestPasswordReset, withPasswordHash } from './auth.js'
@@ -29,7 +29,6 @@ const SCOPE = 'expenses'
 const CLIENT_ID = 'safespend-public-client'
 const ACCESS_TTL_S = 60 * 60
 const CODE_TTL_MS = 5 * 60_000
-const ROTATION_GRACE_MS = 2 * 60_000
 const HOSTED_CALLBACKS = [
   'https://claude.ai/api/mcp/auth_callback',
   'https://claude.com/api/mcp/auth_callback',
@@ -318,30 +317,7 @@ async function rotate(res: Response, presented: string | undefined) {
   if (!old || old.expiresAt < new Date()) return invalid()
 
   const next = newRefreshToken(old.userId, old.familyId)
-  if (!old.revokedAt) {
-    // Of two requests at once only one rotates the row. The other waits on its lock and then sees the
-    // new token. Both writes commit together, so a restart cannot leave the family without one.
-    const won = await prisma.$transaction(async (tx) => {
-      const { count } = await tx.refreshToken.updateMany({
-        where: { id: old.id, revokedAt: null },
-        data: { revokedAt: new Date(), replacedBy: next.row.tokenHash },
-      })
-      if (count === 1) await tx.refreshToken.create({ data: next.row })
-      return count === 1
-    })
-    if (won) return sendTokens(res, old.userId, old.familyId, next.token)
-  } else if (!old.replacedBy || Date.now() - old.revokedAt.getTime() >= ROTATION_GRACE_MS) {
-    await prisma.refreshToken.updateMany({
-      where: { userId: old.userId, familyId: old.familyId, revokedAt: null },
-      data: { revokedAt: new Date() },
-    })
-    forgetSessions()
-    return invalid()
-  }
-  // Inside the grace: a client that lost the answer may retry, unless the family was signed out.
-  const live = await prisma.refreshToken.count({ where: { userId: old.userId, familyId: old.familyId, revokedAt: null } })
-  if (!live) return invalid()
-  await prisma.refreshToken.create({ data: next.row })
+  if ((await renewSession(old, next.row)) !== 'renewed') return invalid()
   sendTokens(res, old.userId, old.familyId, next.token)
 }
 
@@ -350,13 +326,7 @@ oauthRouter.post('/oauth/revoke', limits.oauthMachine, form, async (req, res) =>
   const token = (req.body as { token?: unknown } | undefined)?.token
   if (typeof token === 'string') {
     const row = await prisma.refreshToken.findUnique({ where: { tokenHash: refreshHash(token) } })
-    if (row) {
-      await prisma.refreshToken.updateMany({
-        where: { userId: row.userId, familyId: row.familyId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      })
-      forgetSessions()
-    }
+    if (row) await endSession(row)
   }
   res.status(200).end()
 })

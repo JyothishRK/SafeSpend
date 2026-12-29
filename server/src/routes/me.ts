@@ -7,6 +7,7 @@ import { hashPassword, verifyPassword } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { sendPush } from '../lib/push.js'
 import { pushSubscriptionSchema } from '../lib/pushSubscription.js'
+import { endSession } from '../lib/refresh.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { isTimeZone } from '../lib/zonedTime.js'
 import { requireAuth } from '../middleware/auth.js'
@@ -94,11 +95,7 @@ meRouter.delete('/sessions/:id', async (req, res) => {
     data: { revokedAt: new Date() },
   })
   // A session shares its id with its token family, so removing it signs that device or Claude out.
-  await prisma.refreshToken.updateMany({
-    where: { familyId: req.params.id, userId: req.userId, revokedAt: null },
-    data: { revokedAt: new Date() },
-  })
-  forgetSessions()
+  await endSession({ userId: req.userId, familyId: req.params.id })
   res.status(204).end()
 })
 

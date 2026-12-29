@@ -31,7 +31,8 @@ All limits are in `server/src/middleware/limits.ts`. A blocked request gets `429
 - App access tokens last 14 days, connector tokens 1 hour. Neither works in place of the other.
 - An access token names its sign-in (`sid`). Logging out, removing a session, or changing or resetting the
   password ends it at once. Tokens from before this existed run out within 14 days.
-- Refresh tokens are stored hashed and rotate on use. Reuse signs the family out.
+- Refresh tokens are stored hashed and rotate on use. Reuse signs the family out. Renewing and signing out take
+  turns on a lock (`lib/refresh.ts`), so a sign-in cannot be renewed while it is being ended.
 - Deleting an account needs the password.
 - **Password reset mail** has to be [set up](07-RESET-MAIL.md). Until then, production answers that resets are not
   available. The link is never logged in production.
@@ -39,7 +40,8 @@ All limits are in `server/src/middleware/limits.ts`. A blocked request gets `429
 ## Data
 
 - Every query is limited to the signed-in user.
-- The connection to the database is always encrypted. Its certificate is not checked, as before.
+- The connection to the database is always encrypted, and its certificate is checked against Supabase's own
+  authority and the public ones (`lib/database.ts`). If that fails, the server does not start.
 - Requests are limited to 100 KB (2 MB for guest upgrade and offline sync), arrays are measured before their
   items are checked (`lib/bounded.ts`), and an account has row quotas (`lib/quota.ts`).
 - Push messages go only to the browsers' own push services, so a saved address cannot reach other hosts.

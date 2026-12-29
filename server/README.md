@@ -42,7 +42,7 @@ background sync activate automatically — no UI changes needed.
 
 | Variable | Default | Description |
 |---|---|---|
-| `DATABASE_URL` | | PostgreSQL connection string. Prisma's own parameters, such as `pgbouncer`, are ignored, and a server that is not on the same machine must accept TLS (`src/lib/database.ts`) |
+| `DATABASE_URL` | | PostgreSQL connection string. Prisma's own parameters, such as `pgbouncer`, are ignored, and a server that is not on the same machine must accept TLS, with a certificate from Supabase or a public authority (`src/lib/database.ts`) |
 | `PORT` | `4000` | HTTP listen port |
 | `NODE_ENV` | `development` | `production` enables secure cookies |
 | `CORS_ORIGIN` | `http://localhost:5173` | Allowed frontend origin |
