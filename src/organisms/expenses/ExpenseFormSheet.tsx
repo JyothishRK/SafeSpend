@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { format } from 'date-fns'
-import { ChevronDown, Settings2 } from 'lucide-react'
+import { CalendarClock, ChevronDown, ChevronRight, Settings2 } from 'lucide-react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
@@ -14,6 +14,7 @@ import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
 import { Switch } from '@/atoms/switch'
 import { Textarea } from '@/atoms/textarea'
+import { ManageRecurringSheet } from './ManageRecurringSheet'
 import { defaultPaymentMethod, PAYMENT_METHODS } from '@/constants/payments'
 import { getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
@@ -125,12 +126,17 @@ export function ExpenseFormSheet() {
   const { open, expense, defaultDate } = useUiStore((s) => s.expenseSheet)
   const closeExpenseSheet = useUiStore((s) => s.closeExpenseSheet)
   const categories = useDataStore((s) => s.categories)
+  const recurringRule = useDataStore((s) =>
+    expense?.recurringRuleId ? s.recurringRules.find((r) => r.id === expense.recurringRuleId) : undefined,
+  )
   const currency = useSettingsStore((s) => s.currency)
   const navigate = useNavigate()
   const [showMore, setShowMore] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [manageRecurringOpen, setManageRecurringOpen] = useState(false)
   const editing = Boolean(expense)
   const keepOpenRef = useRef(false)
+  const amountRef = useRef<HTMLInputElement | null>(null)
 
   const form = useForm<FormValues>({
     resolver: zodResolver(useMemo(() => makeSchema(currency), [currency])),
@@ -254,6 +260,7 @@ export function ExpenseFormSheet() {
 
   const reduceMotion = useReducedMotion()
   const amountValue = form.watch('amount')
+  const { ref: amountFieldRef, ...amountField } = form.register('amount')
 
   const expenses = useDataStore((s) => s.expenses)
   const titleValue = form.watch('title')
@@ -288,7 +295,14 @@ export function ExpenseFormSheet() {
         closeExpenseSheet()
       }}
     >
-      <SheetContent title={editing ? 'Edit expense' : 'Add expense'}>
+      <SheetContent
+        title={editing ? 'Edit expense' : 'Add expense'}
+        onOpenAutoFocus={(e) => {
+          if (editing) return
+          e.preventDefault()
+          amountRef.current?.focus()
+        }}
+      >
         <form onSubmit={form.handleSubmit(onSubmit)} noValidate className="pt-2">
           <div className="@container pt-2 pb-6 text-center">
             <Label htmlFor="amount" className="eyebrow text-[11px]">
@@ -309,7 +323,11 @@ export function ExpenseFormSheet() {
                 // Sized to its content so symbol + figure centre as one unit.
                 style={{ width: `${Math.max(amountValue.length, 1) + 0.5}ch`, ...fitText(amountValue.length + 3, 52) }}
                 className="num-display h-16 max-w-[calc(100%-2.5rem)] min-w-0 [appearance:textfield] rounded-none border-0 bg-transparent px-0 caret-primary placeholder:text-muted-foreground/50 focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                {...form.register('amount')}
+                {...amountField}
+                ref={(el) => {
+                  amountFieldRef(el)
+                  amountRef.current = el
+                }}
               />
             </div>
             {isSplit && <p className="mt-1 text-[12px] text-muted-foreground">Your share of the split bill</p>}
@@ -557,19 +575,35 @@ export function ExpenseFormSheet() {
                   </>
                 )}
 
-                <div className={TOGGLE_ROW}>
-                  <div>
-                    <p className="text-[15px] font-medium">Recurring expense</p>
-                    <p className="text-[12px] text-muted-foreground">Auto-log on a schedule</p>
+                {editing ? (
+                  recurringRule && (
+                    <button
+                      type="button"
+                      onClick={() => setManageRecurringOpen(true)}
+                      className={`${ROW} w-full justify-between text-left`}
+                    >
+                      <span className="flex items-center gap-1.5 text-[14px] font-medium">
+                        <CalendarClock className="size-3.5 text-muted-foreground" />
+                        Manage recurring
+                      </span>
+                      <ChevronRight className="size-4 text-muted-foreground" />
+                    </button>
+                  )
+                ) : (
+                  <div className={TOGGLE_ROW}>
+                    <div>
+                      <p className="text-[15px] font-medium">Recurring expense</p>
+                      <p className="text-[12px] text-muted-foreground">Auto-log on a schedule</p>
+                    </div>
+                    <Controller
+                      control={form.control}
+                      name="isRecurring"
+                      render={({ field }) => (
+                        <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Recurring" />
+                      )}
+                    />
                   </div>
-                  <Controller
-                    control={form.control}
-                    name="isRecurring"
-                    render={({ field }) => (
-                      <Switch checked={field.value} onCheckedChange={field.onChange} aria-label="Recurring" />
-                    )}
-                  />
-                </div>
+                )}
 
                 {form.watch('isRecurring') && !editing && (
                   <>
@@ -663,6 +697,11 @@ export function ExpenseFormSheet() {
         setConfirmDiscard(false)
         closeExpenseSheet()
       }}
+    />
+
+    <ManageRecurringSheet
+      ruleId={manageRecurringOpen ? (recurringRule?.id ?? null) : null}
+      onClose={() => setManageRecurringOpen(false)}
     />
     </>
   )

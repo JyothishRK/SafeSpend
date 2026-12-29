@@ -141,6 +141,100 @@ describe('ExpenseFormSheet', () => {
     expect(screen.queryByText('Discard this expense?')).not.toBeInTheDocument()
   })
 
+  it('focuses the Amount field when adding a new expense', () => {
+    useUiStore.setState({ expenseSheet: { open: true } })
+    renderSheet()
+    expect(screen.getByLabelText('Amount')).toHaveFocus()
+  })
+
+  it('does not steal focus onto Amount when editing an existing expense', () => {
+    const expense = {
+      id: 'x',
+      title: 'Dinner',
+      amount: 45100,
+      categoryId: DEFAULT_CATEGORIES[0]!.id,
+      occurredAt: new Date(Date.now() - 3600_000).toISOString(),
+      paymentMethod: 'upi' as const,
+      isRecurring: false,
+      createdAt: '',
+      updatedAt: '',
+    }
+    useDataStore.setState({ expenses: [expense] })
+    useUiStore.setState({ expenseSheet: { open: true, expense } })
+    renderSheet()
+    expect(screen.getByLabelText('Amount')).not.toHaveFocus()
+  })
+
+  describe('recurring: editing an existing expense', () => {
+    const rule = {
+      id: 'rule-1',
+      amount: 45100,
+      title: 'Dinner',
+      categoryId: DEFAULT_CATEGORIES[0]!.id,
+      paymentMethod: 'upi' as const,
+      frequency: 'monthly' as const,
+      interval: 1,
+      nextRunAt: new Date().toISOString(),
+      active: true,
+      createdAt: '',
+      updatedAt: '',
+    }
+
+    it('hides the broken Recurring switch and shows "Manage recurring" instead when the expense is linked to a rule', async () => {
+      const user = userEvent.setup()
+      const expense = {
+        id: 'x',
+        title: 'Dinner',
+        amount: 45100,
+        categoryId: DEFAULT_CATEGORIES[0]!.id,
+        occurredAt: new Date(Date.now() - 3600_000).toISOString(),
+        paymentMethod: 'upi' as const,
+        isRecurring: true,
+        recurringRuleId: rule.id,
+        createdAt: '',
+        updatedAt: '',
+      }
+      useDataStore.setState({ expenses: [expense], recurringRules: [rule] })
+      useUiStore.setState({ expenseSheet: { open: true, expense } })
+      renderSheet()
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+
+      expect(screen.queryByRole('switch', { name: 'Recurring' })).not.toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Manage recurring' }))
+      expect(await screen.findByLabelText('Repeat')).toBeInTheDocument()
+    })
+
+    it('hides the switch and shows no recurring row at all when the expense has no linked rule', async () => {
+      const user = userEvent.setup()
+      const expense = {
+        id: 'x',
+        title: 'Dinner',
+        amount: 45100,
+        categoryId: DEFAULT_CATEGORIES[0]!.id,
+        occurredAt: new Date(Date.now() - 3600_000).toISOString(),
+        paymentMethod: 'upi' as const,
+        isRecurring: false,
+        createdAt: '',
+        updatedAt: '',
+      }
+      useDataStore.setState({ expenses: [expense], recurringRules: [] })
+      useUiStore.setState({ expenseSheet: { open: true, expense } })
+      renderSheet()
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+
+      expect(screen.queryByRole('switch', { name: 'Recurring' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Manage recurring' })).not.toBeInTheDocument()
+    })
+
+    it('still shows the Recurring switch when adding a new expense', async () => {
+      const user = userEvent.setup()
+      useUiStore.setState({ expenseSheet: { open: true } })
+      renderSheet()
+      await user.click(screen.getByRole('button', { name: /more details/i }))
+      expect(screen.getByRole('switch', { name: 'Recurring' })).toBeInTheDocument()
+    })
+  })
+
   it('deleted category falls back to reassignment target already handled by the store — form still lists all current categories', () => {
     useUiStore.setState({ expenseSheet: { open: true } })
     useDataStore.setState({ categories: DEFAULT_CATEGORIES })
@@ -200,12 +294,12 @@ describe('ExpenseFormSheet', () => {
       updatedAt: '',
     }
 
-    it('shows a chip for a past expense and opens without focusing Amount (no mobile keypad)', () => {
+    it('shows a chip for a past expense, and still focuses Amount on open', () => {
       useDataStore.setState({ expenses: [past] })
       useUiStore.setState({ expenseSheet: { open: true } })
       renderSheet()
       expect(screen.getByRole('button', { name: 'Use Metro recharge' })).toHaveAttribute('type', 'button')
-      expect(screen.getByLabelText('Amount')).not.toHaveFocus()
+      expect(screen.getByLabelText('Amount')).toHaveFocus()
     })
 
     it('filters chips as the title is typed', async () => {
