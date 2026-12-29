@@ -42,7 +42,7 @@ your phone shows it too.
 1. Open [SafeSpend in Claude's directory](https://claude.ai/directory/safespend).
 2. Press **Connect**, then sign in to SafeSpend or create an account.
 
-To add it by hand instead, add a custom connector in Claude's connector settings with the address
+To add it by hand instead, open **Customize → Connectors** in Claude and add a custom connector with the address
 `https://safespend-3f05.onrender.com/mcp`.
 
 Then say things like:

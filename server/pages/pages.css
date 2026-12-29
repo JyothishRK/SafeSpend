@@ -94,6 +94,7 @@ li {
   align-items: center;
   min-height: 44px;
   padding: 0 20px;
+  border: 1px solid transparent; /* visible in high-contrast mode */
   border-radius: 10px;
   background: var(--link);
   color: var(--bg);

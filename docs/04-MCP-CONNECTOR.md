@@ -11,7 +11,7 @@ From Claude's directory: open [SafeSpend](https://claude.ai/directory/safespend)
 
 By hand, for example for your own server:
 
-1. In Claude's connector settings, add a custom connector.
+1. In Claude: Customize → Connectors → Add → Custom → Web.
 2. URL: `https://<api-host>/mcp`. Leave the OAuth fields empty.
 3. Press Connect and sign in with a SafeSpend account, or create one on the same page. Guest data lives on the device and is not reachable.
 

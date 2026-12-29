@@ -109,4 +109,7 @@ Read and accept each of the seven yourself. What the code does, for reference:
 
 ## After publishing
 
+The listing is at [claude.ai/directory/safespend](https://claude.ai/directory/safespend). The README, the setup page
+(`server/pages/connect.html`) and [04-MCP-CONNECTOR.md](04-MCP-CONNECTOR.md) link to it.
+
 A change to tools goes live with the next deploy. Keep names stable, and run `npm run test:e2e:mcp` first.
