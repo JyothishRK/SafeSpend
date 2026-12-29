@@ -8,9 +8,9 @@ vi.mock('../env.js', () => ({ env: { timeZone: 'Asia/Kolkata' } }))
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     recurringRule: {
-      findMany: async ({ where, take }: { where: { nextRunAt: { gte: Date; lte: Date }; id: { notIn: string[] } }; take: number }) =>
+      findMany: async ({ where, take }: { where: { nextRunAt: { gte: Date; lte: Date }; id: { notIn: string[] }; userId: { notIn: string[] } }; take: number }) =>
         db.rules
-          .filter((r) => r.active && r.nextRunAt >= where.nextRunAt.gte && r.nextRunAt <= where.nextRunAt.lte && !where.id.notIn.includes(r.id))
+          .filter((r) => r.active && r.nextRunAt >= where.nextRunAt.gte && r.nextRunAt <= where.nextRunAt.lte && !where.id.notIn.includes(r.id) && !where.userId.notIn.includes(r.userId))
           .sort((a, b) => +a.nextRunAt - +b.nextRunAt)
           .slice(0, take)
           .map((r) => ({ ...r, user: { timeZone: null } })),
@@ -58,6 +58,12 @@ describe('processRecurringRules', () => {
     expect(performance.now() - start).toBeLessThan(1000)
     expect(db.created).toContain('mine')
     expect(db.created).not.toContain('ancient')
+  })
+  it("does not let some accounts' many rules use up the run", async () => {
+    const many = Array.from({ length: 30 * 200 }, (_, i) => rule(`m${i}`, { userId: `busy${i % 30}`, frequency: 'daily', nextRunAt: hoursAgo(24 * 60) }))
+    db.rules = [...many, rule('mine')]
+    await processRecurringRules()
+    expect(db.created).toContain('mine')
   })
   it('saves the day of the month with a rule that has none', async () => {
     db.rules = [rule('web', { nextRunAt: hoursAgo(1) })]

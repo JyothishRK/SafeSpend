@@ -75,9 +75,8 @@ describe('currency and time zone', () => {
     prepareForAccount('u2')
     expect(settings()).toMatchObject({ currency: 'USD', currencyChanged: false })
     settings().setCurrency('EUR')
-    settings().setCategoryBudget('cat-food', 5000)
     startAsGuest(() => true)
-    expect(settings()).toMatchObject({ currency: 'USD', currencyChanged: false, categoryBudgets: {} })
+    expect(settings()).toMatchObject({ currency: 'USD', currencyChanged: false })
   })
 
   describe('on a device with nothing saved', () => {

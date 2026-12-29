@@ -62,7 +62,7 @@ export const useSettingsStore = create<SettingsState>()(
       adoptCurrency: (currency) =>
         set((s) => (isCurrency(currency) && !s.currencyChanged ? { currency } : {})),
       forgetAccount: () =>
-        set({ currency: detectCurrency(), currencyChanged: false, reportedTimeZone: null, categoryBudgets: {} }),
+        set({ currency: detectCurrency(), currencyChanged: false, reportedTimeZone: null }),
       setNotifications: (patch) =>
         set((s) => ({ notifications: { ...s.notifications, ...patch } })),
       setCategoryBudget: (categoryId, amount) =>

@@ -31,6 +31,7 @@ function DeleteAccountForm() {
     // The account is gone, so nothing of it stays on this device either.
     useDataStore.getState().resetAll()
     useSettingsStore.getState().forgetAccount()
+    useSettingsStore.setState({ categoryBudgets: {} })
     useAuthStore.getState().clearLastUserId()
     useAuthStore.getState().logout()
     toast('Your account and its data are deleted', 'success')

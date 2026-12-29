@@ -47,6 +47,7 @@ describe('account sheets', () => {
 
   it('keeps everything when the password is wrong, and clears the device after a deletion', async () => {
     const reset = vi.spyOn(useDataStore.getState(), 'resetAll')
+    useSettingsStore.getState().setCategoryBudget('cat-food', 5000)
     const forget = vi.spyOn(useSettingsStore.getState(), 'forgetAccount')
     const remove = vi.spyOn(meApi, 'deleteAccount').mockRejectedValueOnce(new Error('no')).mockResolvedValueOnce()
     inRouter(<DeleteAccountSheet open onOpenChange={vi.fn()} />)
@@ -60,6 +61,7 @@ describe('account sheets', () => {
     expect(remove).toHaveBeenLastCalledWith('secret-1')
     expect(reset).toHaveBeenCalled()
     expect(forget).toHaveBeenCalled()
+    expect(useSettingsStore.getState().categoryBudgets).toEqual({})
     expect(useAuthStore.getState().lastUserId).toBeNull()
   })
 

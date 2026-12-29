@@ -222,7 +222,7 @@ export const useDataStore = create<DataState>()(
             const frequency = patch.frequency ?? r.frequency
             const interval = patch.interval ?? r.interval
             const dayOfMonth = r.dayOfMonth ?? (frequency === 'monthly' ? new Date(r.nextRunAt).getDate() : undefined)
-            const frequencyChanged = patch.frequency !== undefined || patch.interval !== undefined
+            const frequencyChanged = frequency !== r.frequency || interval !== r.interval
             return {
               ...r,
               ...patch,

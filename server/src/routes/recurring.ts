@@ -71,7 +71,7 @@ recurringRouter.post('/', async (req, res) => {
       merchant: input.merchant ?? null,
       dayOfMonth:
         input.dayOfMonth ??
-        (input.frequency === 'monthly' ? dayOfMonthAt(nextRunAt, (await settingsOf(req.userId)).timeZone) : null),
+        (input.frequency === 'monthly' ? dayOfMonthAt(new Date(), (await settingsOf(req.userId)).timeZone) : null),
       nextRunAt,
     },
   })

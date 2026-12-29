@@ -22,11 +22,12 @@ const MAX_LATE_MS = 62 * 86_400_000
 export async function processRecurringRules(): Promise<number> {
   const now = new Date()
   const setAside: string[] = []
+  const doneForNow: string[] = []
   const perUser = new Map<string, number>()
   let created = 0
   for (let page = 0; page < MAX_PAGES; page++) {
     const due = await prisma.recurringRule.findMany({
-      where: { active: true, deletedAt: null, nextRunAt: { gte: EARLIEST, lte: now }, id: { notIn: setAside } },
+      where: { active: true, deletedAt: null, nextRunAt: { gte: EARLIEST, lte: now }, id: { notIn: setAside }, userId: { notIn: doneForNow } },
       orderBy: [{ nextRunAt: 'asc' }, { id: 'asc' }],
       take: PAGE,
       include: { user: { select: { timeZone: true } } },
@@ -34,11 +35,11 @@ export async function processRecurringRules(): Promise<number> {
     if (due.length === 0) break
     for (const rule of due) {
       const runs = (perUser.get(rule.userId) ?? 0) + 1
+      perUser.set(rule.userId, runs)
       if (runs > MAX_PER_USER) {
-        setAside.push(rule.id) // the rest comes with the next run
+        if (!doneForNow.includes(rule.userId)) doneForNow.push(rule.userId) // the rest comes with the next run
         continue
       }
-      perUser.set(rule.userId, runs)
       try {
         if (await runRule(rule, rule.user.timeZone ?? env.timeZone)) created++
       } catch (err) {
