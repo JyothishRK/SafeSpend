@@ -51,7 +51,7 @@ OAuth 2.1 authorization code with PKCE (S256), public clients only.
 | --- | --- | --- |
 | `API_PUBLIC_URL` | `RENDER_EXTERNAL_URL` | Set it when a custom domain is added: it must equal the URL users enter |
 | `APP_TIMEZONE` | `Asia/Kolkata` | |
-| `APP_URL` | `http://localhost:5173` | The web app. The sign-in page links to its privacy policy and terms |
+| `APP_URL` | `http://localhost:5173` | The web app, opened by the link in a password reset mail. The connector's own pages are served by the API |
 
 No database migration is needed.
 

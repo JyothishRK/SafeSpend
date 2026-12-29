@@ -108,7 +108,7 @@ export function buildServer(userId: string) {
       name: 'safespend',
       title: 'SafeSpend',
       version: '1.3.0',
-      websiteUrl: `${env.appUrl}/connect.html`,
+      websiteUrl: `${env.publicUrl}/connect.html`,
       icons: [
         { src: `${env.publicUrl}/icon.png`, mimeType: 'image/png', sizes: ['192x192'] },
         { src: `${env.publicUrl}/favicon.svg`, mimeType: 'image/svg+xml', sizes: ['any'] },

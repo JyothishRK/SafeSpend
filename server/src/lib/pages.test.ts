@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { PAGES, renderPage } from './render'
+import { PAGES, renderPage } from './pages.js'
 
 const owner = { operator: 'Someone', email: 'help@example.com', updated: 'today' }
 

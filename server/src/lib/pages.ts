@@ -3,11 +3,15 @@ import path from 'node:path'
 
 /**
  * Public pages (privacy, terms, support, connector guide) as plain HTML, so that they open without the app,
- * an account or JavaScript. owner.json holds who runs SafeSpend and how to reach them.
+ * an account or JavaScript. The API serves them, which keeps the connector and all that it links to at one
+ * address, and the web app's build (site/plugin.ts) emits the same pages. They live in server/pages, because
+ * the host gives the API only the server folder. owner.json holds who runs SafeSpend and how to reach them.
  */
 export const PAGES = ['connect', 'support', 'privacy', 'terms'] as const
 const NAV = { connect: 'Claude', support: 'Support', privacy: 'Privacy', terms: 'Terms' }
 const DEFAULT_API = 'https://safespend-3f05.onrender.com'
+
+const read = (file: string) => readFileSync(path.join(import.meta.dirname, '../../pages', file), 'utf8')
 
 export interface Owner {
   operator: string
@@ -15,8 +19,10 @@ export interface Owner {
   updated: string
 }
 
+export const readOwner = () => JSON.parse(read('owner.json')) as Owner
+export const readStyles = () => read('pages.css')
+
 export function renderPage(name: (typeof PAGES)[number], owner: Owner, apiUrl?: string): string {
-  const read = (file: string) => readFileSync(path.join(import.meta.dirname, file), 'utf8')
   const [, title, source] = /^<title>(.*?)<\/title>\n([\s\S]*)$/.exec(read(`${name}.html`))!
   const values: Record<string, string> = {
     operator: owner.operator || '[name to be added]',
