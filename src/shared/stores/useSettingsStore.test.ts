@@ -27,3 +27,13 @@ describe('setCategoryBudget', () => {
     expect(budgets()).toEqual({ a: 50000 })
   })
 })
+
+describe('forgetAccount', () => {
+  afterEach(() => useSettingsStore.setState({ categoryBudgets: {} }))
+
+  it('clears per-category budget limits so the next person on this device does not inherit them', () => {
+    useSettingsStore.getState().setCategoryBudget('food', 50000)
+    useSettingsStore.getState().forgetAccount()
+    expect(useSettingsStore.getState().categoryBudgets).toEqual({})
+  })
+})

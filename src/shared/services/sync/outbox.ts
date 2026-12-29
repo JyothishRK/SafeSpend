@@ -83,13 +83,24 @@ function flashSynced() {
 /** Keep each request well under the server's per-batch cap and request timeout. */
 const PUSH_CHUNK = 25
 
-async function pushOutbox(): Promise<void> {
+/**
+ * Bound to the account a sync started under: `isCurrent` is checked after every
+ * await, and `accessToken` is sent explicitly instead of letting the request
+ * interceptor read whatever token is live *when the request goes out* — both
+ * guard against the session moving on (sign-out, sign-in as someone else)
+ * mid-drain, which would otherwise write one account's rows under another's.
+ */
+async function pushOutbox(accessToken: string | undefined, isCurrent: () => boolean): Promise<void> {
   const { outbox, clearOutbox, parkOutbox } = useDataStore.getState()
   const pending = outbox.filter((o) => o.status !== 'parked')
 
   // Sequential: ops are order-dependent. A throw leaves the remaining chunks queued.
   for (let i = 0; i < pending.length; i += PUSH_CHUNK) {
-    const results = await syncApi.pushBatch(pending.slice(i, i + PUSH_CHUNK))
+    const chunk = pending.slice(i, i + PUSH_CHUNK)
+    const results = accessToken ? await syncApi.pushBatch(chunk, accessToken) : await syncApi.pushBatch(chunk)
+    // The session moved on while this request was in flight — these results
+    // are no longer ours to apply, and nothing further should be pushed.
+    if (!isCurrent()) return
     const done: string[] = []
     // Grouped by reason so Sync issues can explain each parked op.
     const poisoned = new Map<string, string[]>()
@@ -106,9 +117,12 @@ async function pushOutbox(): Promise<void> {
   }
 }
 
-async function pullRemote(): Promise<void> {
+async function pullRemote(accessToken: string | undefined, isCurrent: () => boolean): Promise<void> {
   const { lastSyncAt, mergeRemote } = useDataStore.getState()
-  const remote = await syncApi.pull(lastSyncAt)
+  const remote = accessToken ? await syncApi.pull(lastSyncAt, accessToken) : await syncApi.pull(lastSyncAt)
+  // Same guard as pushOutbox: a pull that started under one account must not
+  // land in the store once another account (or a guest) is the active one.
+  if (!isCurrent()) return
   mergeRemote(remote)
   useSettingsStore.getState().adoptCurrency(remote.settings?.currency)
 }
@@ -117,39 +131,79 @@ async function pullRemote(): Promise<void> {
 let trailingSync = false
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
 
+/** The run currently in flight, if any — awaited by `waitForSyncToSettle`. */
+let syncRun: Promise<void> | null = null
+
 /**
  * Full sync cycle (docs/02 §Sync): replay outbox first, then delta-pull and
  * LWW-merge server rows into the local store.
  */
 export async function syncWithServer(): Promise<void> {
   if (!isApiEnabled || status.syncing || !navigator.onLine) return
-  if (useAuthStore.getState().mode !== 'authenticated') return
+  const auth = useAuthStore.getState()
+  if (auth.mode !== 'authenticated') return
+
+  // Captured once, up front: if the signed-in account changes partway through
+  // (sign-out, sign-in as someone else), this run must stop touching the
+  // store rather than keep writing under the account it started with.
+  const sessionUserId = auth.user?.id
+  const sessionToken = auth.accessToken ?? undefined
+  const isCurrent = () => {
+    const a = useAuthStore.getState()
+    return a.mode === 'authenticated' && a.user?.id === sessionUserId
+  }
 
   setSyncStatus({ syncing: true })
-  try {
-    // A failed push must not block the pull; the error is re-thrown after it.
-    let pushErr: unknown
+  syncRun = (async () => {
     try {
-      await pushOutbox()
-    } catch (e) {
-      pushErr = e
+      // A failed push must not block the pull; the error is re-thrown after it.
+      let pushErr: unknown
+      try {
+        await pushOutbox(sessionToken, isCurrent)
+      } catch (e) {
+        pushErr = e
+      }
+      if (!isCurrent()) return
+      // Expenses matter more. What was not saved goes with the next sync.
+      await pushSettings().catch(() => {})
+      if (!isCurrent()) return
+      await pullRemote(sessionToken, isCurrent)
+      if (!isCurrent()) return
+      if (pushErr) throw pushErr
+      setSyncStatus({ syncing: false, lastError: null })
+      if (getPendingCount() === 0) flashSynced()
+    } catch (err) {
+      if (!isCurrent()) return
+      // network/server failure — outbox retained for retry on next trigger
+      const isNetworkError =
+        !navigator.onLine || err instanceof TypeError || (err as { name?: string })?.name === 'AbortError'
+      setSyncStatus({ syncing: false, lastError: isNetworkError ? 'network' : 'server' })
+    } finally {
+      // The account moved on before any of the branches above could clear
+      // the flag themselves — clear it now so the new session isn't stuck.
+      if (!isCurrent()) setSyncStatus({ syncing: false })
+      if (trailingSync) {
+        trailingSync = false
+        scheduleSync()
+      }
     }
-    // Expenses matter more. What was not saved goes with the next sync.
-    await pushSettings().catch(() => {})
-    await pullRemote()
-    if (pushErr) throw pushErr
-    setSyncStatus({ syncing: false, lastError: null })
-    if (getPendingCount() === 0) flashSynced()
-  } catch (err) {
-    // network/server failure — outbox retained for retry on next trigger
-    const isNetworkError =
-      !navigator.onLine || err instanceof TypeError || (err as { name?: string })?.name === 'AbortError'
-    setSyncStatus({ syncing: false, lastError: isNetworkError ? 'network' : 'server' })
+  })()
+  try {
+    await syncRun
+  } finally {
+    syncRun = null
   }
-  if (trailingSync) {
-    trailingSync = false
-    scheduleSync()
-  }
+}
+
+/**
+ * Waits for a sync already in flight to settle, so a caller about to clear
+ * the store (sign-out) doesn't race it. Resolves at once if nothing is
+ * running, and after `timeoutMs` regardless — the in-flight run's own
+ * identity check still protects the store even if this times out first.
+ */
+export function waitForSyncToSettle(timeoutMs = 5000): Promise<void> {
+  if (!syncRun) return Promise.resolve()
+  return Promise.race([syncRun.catch(() => {}), new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))])
 }
 
 /**

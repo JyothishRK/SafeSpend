@@ -41,7 +41,13 @@ import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
 import { isApiEnabled } from '@/shared/services/api/client'
 import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
-import { getPendingCount, retryParkedOp, scheduleSync, syncWithServer } from '@/shared/services/sync/outbox'
+import {
+  getPendingCount,
+  retryParkedOp,
+  scheduleSync,
+  syncWithServer,
+  waitForSyncToSettle,
+} from '@/shared/services/sync/outbox'
 import { pausePush, subscribeToPush, unsubscribeFromPush } from '@/pages/profile/services/subscribe'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore, type ExpenseInput } from '@/shared/stores/useDataStore'
@@ -278,6 +284,10 @@ export default function ProfilePage() {
     if (isApiEnabled && navigator.onLine && getPendingCount() > 0) {
       await syncWithServer()
     }
+    // A sync triggered elsewhere (e.g. a debounced auto-sync) can still be in
+    // flight here — clearing the store out from under it would let its
+    // response land under the account we're about to sign out of.
+    await waitForSyncToSettle()
     // Budget alerts must not go on for whoever uses this device next.
     if (isApiEnabled) {
       await Promise.race([pausePush(auth.user?.id), new Promise((done) => setTimeout(done, 2000))])
@@ -588,6 +598,7 @@ export default function ProfilePage() {
         confirmDisabled={resetConfirmText !== 'DELETE'}
         onConfirm={() => {
           useDataStore.getState().resetAll()
+          useSettingsStore.getState().forgetAccount()
           setResetConfirmText('')
           toast('All data cleared', 'success')
           navigate('/setup', { replace: true })

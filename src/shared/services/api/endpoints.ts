@@ -135,16 +135,25 @@ export const exportApi = {
 }
 
 export const syncApi = {
-  /** Replay the offline outbox — creates are idempotent on client UUIDs. */
-  async pushBatch(operations: OutboxOp[]) {
+  /**
+   * Replay the offline outbox — creates are idempotent on client UUIDs.
+   * `accessToken`, when given, overrides the interceptor's live token so the
+   * request still belongs to the account the sync started under, even if the
+   * store has since moved on to a different session.
+   */
+  async pushBatch(operations: OutboxOp[], accessToken?: string) {
     requireApi()
     const res = await api.post<{
       data: { results: { opId: string; ok: boolean; error?: string }[] }
-    }>('/expenses/batch', { operations })
+    }>(
+      '/expenses/batch',
+      { operations },
+      accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : undefined,
+    )
     return res.data.data.results
   },
   /** Delta pull: all rows (incl. soft-deleted) changed since `since`. */
-  async pull(since: string | null) {
+  async pull(since: string | null, accessToken?: string) {
     requireApi()
     const res = await api.get<{
       data: {
@@ -156,7 +165,10 @@ export const syncApi = {
         settings?: { currency: string } | null
         serverTime: string
       }
-    }>('/sync', { params: since ? { since } : {} })
+    }>('/sync', {
+      params: since ? { since } : {},
+      ...(accessToken ? { headers: { Authorization: `Bearer ${accessToken}` } } : {}),
+    })
     return res.data.data
   },
 }
