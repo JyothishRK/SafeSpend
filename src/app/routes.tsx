@@ -1,9 +1,10 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react'
-import { createBrowserRouter } from 'react-router-dom'
+import { createBrowserRouter, Navigate } from 'react-router-dom'
 import { Skeleton } from '@/atoms/skeleton'
 import AppShell from '@/app/AppShell'
 import { MaintenanceGate } from '@/organisms/maintenance/MaintenanceGate'
 import AuthLayout from '@/templates/AuthLayout'
+import { useAuthStore } from '@/shared/stores/useAuthStore'
 
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'))
 const CalendarPage = lazy(() => import('@/pages/calendar/CalendarPage'))
@@ -23,6 +24,13 @@ function Titled({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => {
     document.title = `SafeSpend — ${title}`
   }, [title])
+  return children
+}
+
+/** A signed-in user has nothing to do on /login — send them to their dashboard. */
+function RedirectIfSignedIn({ children }: { children: ReactNode }) {
+  const mode = useAuthStore((s) => s.mode)
+  if (mode === 'authenticated') return <Navigate to="/" replace />
   return children
 }
 
@@ -60,7 +68,15 @@ export const router = createBrowserRouter([
   {
     element: <AuthLayout />,
     children: [
-      { path: '/login', element: page(<LoginPage />, 'Log in') },
+      {
+        path: '/login',
+        element: page(
+          <RedirectIfSignedIn>
+            <LoginPage />
+          </RedirectIfSignedIn>,
+          'Log in',
+        ),
+      },
       { path: '/register', element: page(<RegisterPage />, 'Sign up') },
       { path: '/forgot-password', element: page(<ForgotPasswordPage />, 'Forgot password') },
       { path: '/reset-password', element: page(<ResetPasswordPage />, 'Reset password') },
