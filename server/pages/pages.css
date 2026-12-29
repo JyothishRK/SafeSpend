@@ -89,6 +89,17 @@ ol {
 li {
   margin-bottom: 6px;
 }
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 10px;
+  background: var(--link);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+}
 .lead {
   font-size: 18px;
   color: var(--muted);
