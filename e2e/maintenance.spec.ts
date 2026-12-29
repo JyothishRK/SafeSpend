@@ -13,7 +13,7 @@ test.describe('maintenance', () => {
   test('is off unless the host says so', async ({ page, request }) => {
     expect(await (await request.get('/status.json')).json()).toEqual({ maintenance: false })
     await page.goto('/')
-    await expect(page.getByRole('button', { name: 'Continue as guest' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start free' }).first()).toBeVisible()
     await expect(screen(page)).toBeHidden()
   })
 
