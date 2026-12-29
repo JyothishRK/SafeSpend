@@ -33,22 +33,16 @@ function useSheetContext() {
   return ctx
 }
 
-// Every open sheet pushes one entry here (LIFO, matching browser history order) so the
-// hardware/gesture Back button closes the topmost sheet instead of navigating the page
-// underneath it. Only the top entry reacts to a given Back press — an outer sheet's entry
-// sits untouched further back in history until the inner one has been dealt with.
-let openSheetStack: symbol[] = []
-
-function Sheet({ open, onOpenChange, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>) {
+function Sheet({ onOpenChange, ...props }: React.ComponentPropsWithoutRef<typeof DialogPrimitive.Root>) {
   const interceptClose = React.useRef<(() => void) | null>(null)
 
   const handleOpenChange = React.useCallback(
-    (next: boolean) => {
-      if (!next && interceptClose.current) {
+    (open: boolean) => {
+      if (!open && interceptClose.current) {
         interceptClose.current()
         return
       }
-      onOpenChange?.(next)
+      onOpenChange?.(open)
     },
     [onOpenChange],
   )
@@ -58,48 +52,9 @@ function Sheet({ open, onOpenChange, ...props }: React.ComponentPropsWithoutRef<
     [onOpenChange],
   )
 
-  // Owns a browser history entry for as long as this sheet is open, claimed at mount and
-  // released however the sheet comes to close (Back, the X button, a selection, etc).
-  const ownedEntry = React.useRef<symbol | null>(null)
-
-  // Callers often pass an inline onOpenChange (a new function every render), so handleOpenChange
-  // isn't a stable reference — read it through a ref instead of putting it in the effect's deps,
-  // or the effect below would tear down and rebuild its history entry on every render.
-  const handleOpenChangeRef = React.useRef(handleOpenChange)
-  handleOpenChangeRef.current = handleOpenChange
-
-  React.useEffect(() => {
-    if (!open) return
-    const entry = Symbol('sheet-history-entry')
-    ownedEntry.current = entry
-    openSheetStack.push(entry)
-    window.history.pushState({ safespendSheet: true }, '')
-
-    const onPopState = () => {
-      // A Back press only ever consumes the single most recent entry — if that isn't ours,
-      // it belongs to a sheet opened after us (or to real page navigation) and we stay put.
-      if (openSheetStack[openSheetStack.length - 1] !== entry) return
-      openSheetStack.pop()
-      ownedEntry.current = null
-      handleOpenChangeRef.current(false)
-    }
-    window.addEventListener('popstate', onPopState)
-
-    return () => {
-      window.removeEventListener('popstate', onPopState)
-      // Closing by anything other than Back leaves our history entry stranded — consume it
-      // ourselves so Back history doesn't fill up with stale entries.
-      if (ownedEntry.current === entry) {
-        ownedEntry.current = null
-        openSheetStack = openSheetStack.filter((e) => e !== entry)
-        window.history.back()
-      }
-    }
-  }, [open])
-
   return (
     <SheetContext.Provider value={ctx}>
-      <DialogPrimitive.Root open={open} onOpenChange={handleOpenChange} {...props} />
+      <DialogPrimitive.Root onOpenChange={handleOpenChange} {...props} />
     </SheetContext.Provider>
   )
 }
