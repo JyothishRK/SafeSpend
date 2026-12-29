@@ -28,7 +28,7 @@ by ₹X" warning state.
 ```
 App
 ├── Onboarding (first launch)
-│   ├── Welcome → Continue as Guest │ Login │ Register
+│   ├── Welcome (landing page) → Start free as a guest │ Log in │ Create an account
 │   └── Set monthly budget (required before dashboard)
 ├── Auth
 │   ├── Login
@@ -68,7 +68,7 @@ this keeps the mobile flow fast and preserves scroll/context.
 
 ### First launch (guest-first)
 ```
-Open app → Welcome → "Continue as guest"
+Open app → Welcome (landing page) → "Start free"
 → Set monthly budget (single input, big keypad-friendly field)
 → Dashboard (empty state: "No expenses yet — you can spend ₹500 today")
 ```
@@ -121,9 +121,11 @@ roadmap feature, schema already supports it).
 ## 4. Screen-by-Screen UI
 
 ### Welcome / Onboarding
-Full-bleed gradient hero, app mark, one-line value prop ("Know what you can
-spend — every single day"), primary button **Continue as guest**, secondary
-Login / Register links. Budget step: oversized numeric input with currency
+The landing page, for everyone who is neither signed in nor a guest: "Know what's
+safe to spend today", **Start free** (as a guest) and **Add to Claude**, then how
+the number adjusts, example conversations with Claude, the video, the app,
+answers on price and privacy, and Product Hunt. Everything on it is served from
+our own address, and nothing loads from another site. Budget step: oversized numeric input with currency
 prefix, helper text showing the resulting per-day figure live.
 
 ### Login / Register / Forgot / Reset

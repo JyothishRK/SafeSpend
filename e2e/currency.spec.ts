@@ -30,7 +30,7 @@ test('the detected currency stays when the device moves', async ({ browser }) =>
 
 test('the currency can be corrected before the first budget', async ({ page }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Continue as guest' }).click()
+  await page.getByRole('button', { name: 'Start free' }).first().click()
   await page.getByLabel('Currency').selectOption('JPY')
   await page.getByRole('button', { name: /Skip for now/ }).click()
   await expect(page.getByRole('main')).toContainText('100,000')

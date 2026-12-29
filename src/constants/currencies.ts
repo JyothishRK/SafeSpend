@@ -6,6 +6,7 @@ import {
 } from '../../server/src/lib/currencies'
 
 export { isCurrency }
+export const CURRENCY_COUNT = CURRENCY_CODES.length
 
 /** IANA name of the time zone this device is set to. */
 export const deviceTimeZone = (): string | undefined => Intl.DateTimeFormat().resolvedOptions().timeZone || undefined

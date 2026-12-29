@@ -54,7 +54,7 @@ export const router = createBrowserRouter([
       { path: 'profile', element: page(<ProfilePage />, 'Profile') },
     ],
   },
-  { path: '/welcome', element: page(<WelcomePage />, 'Welcome') },
+  { path: '/welcome', element: page(<WelcomePage />, 'Know what’s safe to spend today') },
   { path: '/setup', element: page(<BudgetSetupPage />, 'Set up your budget') },
   {
     element: <AuthLayout />,
