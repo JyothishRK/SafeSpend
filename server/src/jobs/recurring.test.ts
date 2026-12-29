@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { dayKey } from '../lib/zonedTime.js'
 
 type Rule = { id: string; userId: string; categoryId: string; nextRunAt: Date; active: boolean; frequency: string; interval: number }
-const db = vi.hoisted(() => ({ rules: [] as Rule[], created: [] as string[], broken: '' }))
+const db = vi.hoisted(() => ({ rules: [] as Rule[], created: [] as string[], ids: new Set<string>(), broken: '' }))
 
 vi.mock('../env.js', () => ({ env: { timeZone: 'Asia/Kolkata' } }))
 vi.mock('../lib/prisma.js', () => ({
@@ -15,12 +15,20 @@ vi.mock('../lib/prisma.js', () => ({
           .slice(0, take)
           .map((r) => ({ ...r, user: { timeZone: null } })),
       update: async ({ where, data }: { where: { id: string }; data: Partial<Rule> }) => Object.assign(db.rules.find((r) => r.id === where.id)!, data),
+      updateMany: async ({ where, data }: { where: { id: string; nextRunAt: Date }; data: Partial<Rule> }) => {
+        const found = db.rules.filter((r) => r.id === where.id && +r.nextRunAt === +where.nextRunAt)
+        for (const r of found) Object.assign(r, data)
+        return { count: found.length }
+      },
     },
     category: { findUnique: async ({ where }: { where: { userId_id: { userId: string; id: string } } }) => (where.userId_id.id === 'gone' || where.userId_id.userId === 'other' ? null : { deletedAt: null }) },
     expense: {
-      create: async ({ data }: { data: { recurringRuleId: string } }) => {
-        if (data.recurringRuleId === db.broken) throw new Error('no')
-        db.created.push(data.recurringRuleId)
+      createMany: async ({ data: [row] }: { data: [{ id: string; recurringRuleId: string }] }) => {
+        if (row.recurringRuleId === db.broken) throw new Error('no')
+        if (db.ids.has(row.id)) return { count: 0 }
+        db.ids.add(row.id)
+        db.created.push(row.recurringRuleId)
+        return { count: 1 }
       },
     },
     $transaction: async (ops: Promise<unknown>[]) => Promise.all(ops),
@@ -32,7 +40,7 @@ const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000)
 const rule = (id: string, over: Partial<Rule> = {}): Rule => ({ id, userId: 'u', categoryId: 'food', nextRunAt: hoursAgo(1), active: true, frequency: 'monthly', interval: 1, ...over })
 
 describe('processRecurringRules', () => {
-  beforeEach(() => Object.assign(db, { rules: [], created: [], broken: '' }))
+  beforeEach(() => Object.assign(db, { rules: [], created: [], ids: new Set(), broken: '' }))
 
   it("is not held up by hundreds of another user's rules without a category", async () => {
     db.rules = [...Array.from({ length: 300 }, (_, i) => rule(`x${i}`, { userId: 'other', categoryId: 'gone', nextRunAt: hoursAgo(50) })), rule('mine')]
@@ -75,5 +83,21 @@ describe('processRecurringRules', () => {
     db.broken = 'bad'
     expect(await processRecurringRules()).toBe(3)
     expect(db.created).toEqual(['daily', 'daily', 'daily'])
+  })
+  it('records an occurrence once when two servers run at the same time', async () => {
+    db.rules = Array.from({ length: 20 }, (_, i) => rule(`r${i}`))
+    const counts = await Promise.all([processRecurringRules(), processRecurringRules()])
+    expect(counts[0] + counts[1]).toBe(20)
+    expect(db.created).toHaveLength(20)
+  })
+  it('does not record a date again after an edit puts the rule back to it, and moves on', async () => {
+    db.rules = [rule('edited')]
+    const { nextRunAt } = db.rules[0]!
+    await processRecurringRules()
+    const next = db.rules[0]!.nextRunAt
+    db.rules[0]!.nextRunAt = nextRunAt
+    expect(await processRecurringRules()).toBe(0)
+    expect(db.created).toHaveLength(1)
+    expect(db.rules[0]!.nextRunAt).toEqual(next)
   })
 })

@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import type { RecurringRule } from '@prisma/client'
 import cron from 'node-cron'
 import { env } from '../env.js'
-import { advanceNextRun, dayOfMonthAt, skipTo, type Frequency } from '../lib/recurring.js'
+import { advanceNextRun, dayOfMonthAt, occurrenceId, skipTo, type Frequency } from '../lib/recurring.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { prisma } from '../lib/prisma.js'
 import { runSafely } from './run.js'
@@ -52,7 +51,11 @@ export async function processRecurringRules(): Promise<number> {
   return created
 }
 
-/** Records one occurrence and moves the rule on. A rule whose category is gone goes to "Others", or is paused without one. */
+/**
+ * Records one occurrence and moves the rule on. Safe to repeat: two servers overlap during a deploy, and an
+ * edit from an offline device can put a rule back to a date that is already recorded.
+ * A rule whose category is gone goes to "Others", or is paused without one.
+ */
 async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> {
   const cat = await prisma.category.findUnique({
     where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
@@ -70,7 +73,6 @@ async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> 
     return false
   }
 
-  const expenseId = randomUUID()
   const frequency = rule.frequency as Frequency
   const dayOfMonth = rule.dayOfMonth ?? (frequency === 'monthly' ? dayOfMonthAt(rule.nextRunAt, timeZone) : null)
   const cutoff = new Date(Date.now() - MAX_LATE_MS)
@@ -81,10 +83,10 @@ async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> 
   }
   const nextRunAt = advanceNextRun(occurredAt, frequency, rule.interval, timeZone, dayOfMonth)
 
-  await prisma.$transaction([
-    prisma.expense.create({
-      data: {
-        id: expenseId,
+  const [{ count }] = await prisma.$transaction([
+    prisma.expense.createMany({
+      data: [{
+        id: occurrenceId(rule.id, occurredAt),
         userId: rule.userId,
         categoryId: rule.categoryId,
         amount: rule.amount,
@@ -95,14 +97,16 @@ async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> 
         merchant: rule.merchant,
         isRecurring: true,
         recurringRuleId: rule.id,
-      },
+      }],
+      skipDuplicates: true,
     }),
-    prisma.recurringRule.update({
-      where: { id: rule.id },
+    // Only from the date it was read with, so that an edit made meanwhile is kept.
+    prisma.recurringRule.updateMany({
+      where: { id: rule.id, nextRunAt: rule.nextRunAt },
       data: { lastRunAt: occurredAt, nextRunAt, dayOfMonth },
     }),
   ])
-  return true
+  return count === 1
 }
 
 export function startRecurringJob() {
