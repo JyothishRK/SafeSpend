@@ -11,6 +11,9 @@
   <a href="https://claude.ai/directory/safespend"><img src="https://img.shields.io/badge/Add_to_Claude-0b7468?style=for-the-badge" alt="Add to Claude"></a>
 </p>
 <p align="center">
+  <a href="https://www.producthunt.com/products/safespend-2"><img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1388892&amp;theme=light" width="250" height="54" alt="SafeSpend on Product Hunt"></a>
+</p>
+<p align="center">
   <a href="https://safespend-1.onrender.com"><strong>Open the app</strong></a> ·
   <a href="https://safespend-1.onrender.com/connect.html"><strong>Claude guide</strong></a> ·
   <a href="docs/media/safespend-promo.mp4"><strong>Watch with sound (45 s)</strong></a>
