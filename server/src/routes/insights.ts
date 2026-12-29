@@ -44,7 +44,8 @@ dashboardRouter.get('/', async (req, res) => {
 
   const spentMonth = totalOf(monthExpenses)
   const spentToday = totalOf(todayExpenses)
-  const summary = budgetSummary(budget && exact(budget), spentMonth, spentToday, now, currency)
+  const hasHistory = monthExpenses.some((e) => e.occurredAt < dayStart)
+  const summary = budgetSummary(budget && exact(budget), spentMonth, spentToday, now, currency, hasHistory)
   ok(res, { ...summary, todayExpenses })
 })
 

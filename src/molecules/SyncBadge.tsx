@@ -8,6 +8,7 @@ import {
   subscribeSyncStatus,
   syncWithServer,
 } from '@/shared/services/sync/outbox'
+import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 
 const ROW = 'flex items-center justify-center gap-1.5 py-1 text-[12px] font-medium'
@@ -19,6 +20,11 @@ export function SyncBadge() {
   )
   const pending = useDataStore((s) => countPending(s.outbox))
   const parked = useDataStore((s) => countParked(s.outbox))
+  const isGuest = useAuthStore((s) => s.mode === 'guest')
+
+  // Guests have no server to sync to — the "Not backed up" banner already
+  // covers this, so don't also show a pending-changes count that never clears.
+  if (isGuest) return null
 
   // Parked ops need a human — they never clear on their own.
   if (parked > 0) {

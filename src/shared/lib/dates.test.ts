@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   dayLabel,
   friendlyDay,
+  isExpenseBeforeDay,
   isExpenseInMonth,
   isExpenseOn,
   localDayKey,
@@ -74,6 +75,20 @@ describe('isExpenseInMonth', () => {
 
   it('is false for a different month', () => {
     expect(isExpenseInMonth('2026-02-01T00:00:00', new Date(2026, 0, 20))).toBe(false)
+  })
+})
+
+describe('isExpenseBeforeDay', () => {
+  it('is true for a calendar day strictly before the given day', () => {
+    expect(isExpenseBeforeDay('2026-01-14T23:59:00', new Date(2026, 0, 15, 0, 1, 0))).toBe(true)
+  })
+
+  it('is false for the same calendar day, regardless of time', () => {
+    expect(isExpenseBeforeDay('2026-01-15T00:00:01', new Date(2026, 0, 15, 23, 0, 0))).toBe(false)
+  })
+
+  it('is false for a day after the given day', () => {
+    expect(isExpenseBeforeDay('2026-01-16T00:00:00', new Date(2026, 0, 15))).toBe(false)
   })
 })
 

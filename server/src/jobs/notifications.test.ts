@@ -39,18 +39,28 @@ describe('notifications', () => {
 
   it('sends the morning digest at 8 where the person is, once, in their currency', async () => {
     prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD')])
+    // A dollar spent the day before "today" gives real spending history to pace against.
+    prisma.expense.findMany.mockResolvedValue([{ amount: 100, occurredAt: new Date('2027-01-18T12:00:00Z') }])
     vi.setSystemTime('2027-01-19T08:00:00Z') // 3:00 in New York
     await sendMorningDigests()
     expect(sendPush).not.toHaveBeenCalled()
 
     vi.setSystemTime('2027-01-19T13:00:00Z')
     await sendMorningDigests()
-    expect(sendPush.mock.calls[0]![1].body).toBe('Your daily limit is $100. Savings so far: $1,800.')
+    expect(sendPush.mock.calls[0]![1].body).toBe('Your daily limit is $100. Savings so far: $1,799.')
 
     prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD', { lastMorningAt: new Date() })])
     vi.setSystemTime('2027-01-19T13:30:00Z')
     await sendMorningDigests()
     expect(sendPush).toHaveBeenCalledTimes(1)
+  })
+
+  it('omits the savings line from the morning digest when there is no spending history before today', async () => {
+    prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD')])
+    prisma.expense.findMany.mockResolvedValue([])
+    vi.setSystemTime('2027-01-19T13:00:00Z')
+    await sendMorningDigests()
+    expect(sendPush.mock.calls[0]![1].body).toBe('Your daily limit is $100.')
   })
 
   it('goes on after a person whose notification fails', async () => {

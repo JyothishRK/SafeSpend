@@ -6,6 +6,7 @@ import {
   isToday,
   isYesterday,
   parseISO,
+  startOfDay,
 } from 'date-fns'
 
 export const monthKey = (d: Date) => format(d, 'yyyy-MM')
@@ -31,6 +32,11 @@ export function isExpenseOn(occurredAt: string, day: Date): boolean {
 
 export function isExpenseInMonth(occurredAt: string, ref: Date): boolean {
   return isSameMonth(parseISO(occurredAt), ref)
+}
+
+/** Whether `occurredAt` falls on a calendar day strictly before `day`. */
+export function isExpenseBeforeDay(occurredAt: string, day: Date): boolean {
+  return parseISO(occurredAt) < startOfDay(day)
 }
 
 export function friendlyDay(iso: string): string {

@@ -63,13 +63,23 @@ export async function sendMorningDigests() {
     ])
     const spentMonth = totalOf(expenses)
     const spentToday = totalOf(expenses.filter((e) => e.occurredAt >= todayStart))
-    const summary = budgetSummary(budget && exact(budget), spentMonth, spentToday, new Date(`${today}T12:00:00`), settings.user.currency)
+    const hasHistory = expenses.some((e) => e.occurredAt < todayStart)
+    const summary = budgetSummary(
+      budget && exact(budget),
+      spentMonth,
+      spentToday,
+      new Date(`${today}T12:00:00`),
+      settings.user.currency,
+      hasHistory,
+    )
     const money = (minor: number) => formatMoney(minor, settings.user.currency)
 
     const body =
       summary.status === 'over'
         ? `You're over budget by ${money(-summary.remainingBudget)}. Time for a no-spend day.`
-        : `Your daily limit is ${money(summary.dailyLimit)}. Savings so far: ${money(summary.savings)}.`
+        : summary.hasHistory
+          ? `Your daily limit is ${money(summary.dailyLimit)}. Savings so far: ${money(summary.savings)}.`
+          : `Your daily limit is ${money(summary.dailyLimit)}.`
 
     const sent = await sendPush(subscription, {
       title: 'Good morning — SafeSpend',

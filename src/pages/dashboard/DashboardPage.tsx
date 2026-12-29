@@ -10,7 +10,7 @@ import { Card } from '@/atoms/card'
 import { Progress } from '@/atoms/progress'
 import { BudgetSheet } from '@/organisms/budget/BudgetSheet'
 import { ExpenseCard } from '@/organisms/expenses/ExpenseCard'
-import { getBudgetSummary } from '@/shared/lib/budget'
+import { floorToWholeUnit, getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { isExpenseOn, monthKey } from '@/shared/lib/dates'
 import { fitText } from '@/shared/lib/fitText'
@@ -69,9 +69,10 @@ export default function DashboardPage() {
   )
 
   const over = summary.status === 'over'
-  // The adaptive figures are estimates — shown as whole rupees.
-  const safeToday = Math.round(summary.safeToday / 100) * 100
-  const safeLeft = Math.round(summary.safeLeftToday / 100) * 100
+  // The adaptive figures are estimates — shown as whole units, floored so the
+  // amount shown is never more than what is actually safe to spend.
+  const safeToday = floorToWholeUnit(summary.safeToday)
+  const safeLeft = floorToWholeUnit(summary.safeLeftToday)
   const dayUsed = summary.safeToday > 0 ? summary.spentToday / summary.safeToday : 1
 
   const reduceMotion = useReducedMotion()
@@ -189,8 +190,8 @@ export default function DashboardPage() {
           <motion.div variants={item} className="border-b border-border">
             <StatCell
               label="Savings"
-              value={formatMoney(summary.savings, currency)}
-              tone={summary.savings >= 0 ? 'positive' : 'negative'}
+              value={summary.hasHistory ? formatMoney(summary.savings, currency) : '—'}
+              tone={summary.hasHistory ? (summary.savings >= 0 ? 'positive' : 'negative') : undefined}
             />
           </motion.div>
           <motion.div variants={item} className="border-r border-border">
@@ -211,7 +212,11 @@ export default function DashboardPage() {
             ) : (
               <StatCell
                 label="On pace to save"
-                value={formatMoney(Math.round(summary.projectedSavings / 100) * 100, currency)}
+                value={
+                  summary.hasHistory
+                    ? formatMoney(Math.round(summary.projectedSavings / 100) * 100, currency)
+                    : '—'
+                }
               />
             )}
           </motion.div>
@@ -234,7 +239,7 @@ export default function DashboardPage() {
             description={
               over
                 ? 'A no-spend day is exactly what the budget needs.'
-                : `Your daily limit is ${formatMoney(safeToday, currency)} — log expenses as you go.`
+                : `${formatMoney(safeToday, currency)} is safe to spend today — log expenses as you go.`
             }
             action={
               <Button onClick={() => openExpenseSheet()}>

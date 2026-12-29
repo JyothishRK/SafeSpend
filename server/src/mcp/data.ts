@@ -83,12 +83,17 @@ export async function getOverview(userId: string, zone: string, now = new Date()
   const budget = exact(budgetRow)
   const before = tidy(spentMonth - spentToday)
   const safeToday = Math.max(0, floorAmount((budget - before) / (days - date + 1), currency))
+  // At least one expense from a day before today — otherwise every day since
+  // the 1st with no spend would look like savings for a brand new budget.
+  const hasHistory = rows.length > todays.length
   return {
     ...base,
     budget: major(budget),
     safe_left_today: major(Math.max(0, safeToday - spentToday)),
     left_this_month: major(tidy(budget - spentMonth)),
-    saved_so_far: major(floorAmount(budget / days, currency) * (date - 1) - before),
+    ...(hasHistory && {
+      saved_so_far: major(floorAmount(budget / days, currency) * (date - 1) - before),
+    }),
   }
 }
 
