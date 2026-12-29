@@ -1,6 +1,6 @@
 import { ChevronLeft, ListFilter, SearchX, Search as SearchIcon } from 'lucide-react'
 import { AnimatePresence } from 'motion/react'
-import { useEffect, useMemo, useState } from 'react'
+import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { EmptyState } from '@/molecules/EmptyState'
 import { Input } from '@/atoms/input'
@@ -14,7 +14,18 @@ import { formatMoney, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 
+/** Results rendered per page; "Show more" reveals the next page. */
+const PAGE_SIZE = 50
+
 export default function SearchPage() {
+  const ids = {
+    category: useId(),
+    payment: useId(),
+    from: useId(),
+    to: useId(),
+    min: useId(),
+    max: useId(),
+  }
   const expenses = useDataStore((s) => s.expenses)
   const categories = useDataStore((s) => s.categories)
   const currency = useSettingsStore((s) => s.currency)
@@ -27,7 +38,14 @@ export default function SearchPage() {
   const [to, setTo] = useState('')
   const [minAmount, setMinAmount] = useState('')
   const [maxAmount, setMaxAmount] = useState('')
+  const [limit, setLimit] = useState(PAGE_SIZE)
   const [searchParams] = useSearchParams()
+
+  // Typing updates the input immediately; the (potentially large) filter runs on the
+  // deferred value so React can keep the keyboard responsive while it catches up.
+  const deferredQ = useDeferredValue(q)
+  const deferredMinAmount = useDeferredValue(minAmount)
+  const deferredMaxAmount = useDeferredValue(maxAmount)
 
   useEffect(() => {
     const category = searchParams.get('category')
@@ -44,7 +62,7 @@ export default function SearchPage() {
   ).length
 
   const results = useMemo(() => {
-    const needle = q.trim().toLowerCase()
+    const needle = deferredQ.trim().toLowerCase()
     return expenses
       .filter((e) => {
         if (
@@ -58,17 +76,35 @@ export default function SearchPage() {
         if (paymentMethod && e.paymentMethod !== paymentMethod) return false
         if (from && localDayKey(e.occurredAt) < from) return false
         if (to && localDayKey(e.occurredAt) > to) return false
-        if (minAmount && e.amount < toMinor(minAmount, currency)) return false
-        if (maxAmount && e.amount > toMinor(maxAmount, currency)) return false
+        if (deferredMinAmount && e.amount < toMinor(deferredMinAmount, currency)) return false
+        if (deferredMaxAmount && e.amount > toMinor(deferredMaxAmount, currency)) return false
         return true
       })
       .sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
-  }, [expenses, q, categoryId, paymentMethod, from, to, minAmount, maxAmount, currency])
+  }, [
+    expenses,
+    deferredQ,
+    categoryId,
+    paymentMethod,
+    from,
+    to,
+    deferredMinAmount,
+    deferredMaxAmount,
+    currency,
+  ])
+
+  // Back to the first page whenever the search or a filter changes (not on background data sync).
+  useEffect(() => {
+    setLimit(PAGE_SIZE)
+  }, [deferredQ, categoryId, paymentMethod, from, to, deferredMinAmount, deferredMaxAmount])
 
   const total = results.reduce((s, e) => s + e.amount, 0)
+  const visibleResults = results.slice(0, limit)
+  const remaining = results.length - visibleResults.length
 
   return (
     <div className="space-y-5">
+      <h1 className="sr-only">Search</h1>
       <div className="flex items-center gap-2">
         <Link
           to="/"
@@ -110,8 +146,13 @@ export default function SearchPage() {
         <div className="animate-fade-in space-y-4 border-b border-border pb-5">
           <div className="grid grid-cols-2 gap-x-3 gap-y-4">
             <div>
-              <Label>Category</Label>
-              <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className="mt-1.5">
+              <Label htmlFor={ids.category}>Category</Label>
+              <Select
+                id={ids.category}
+                value={categoryId}
+                onChange={(e) => setCategoryId(e.target.value)}
+                className="mt-1.5"
+              >
                 <option value="">Any</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -121,8 +162,9 @@ export default function SearchPage() {
               </Select>
             </div>
             <div>
-              <Label>Payment</Label>
+              <Label htmlFor={ids.payment}>Payment</Label>
               <Select
+                id={ids.payment}
                 value={paymentMethod}
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="mt-1.5"
@@ -136,16 +178,17 @@ export default function SearchPage() {
               </Select>
             </div>
             <div>
-              <Label>From</Label>
-              <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1.5" />
+              <Label htmlFor={ids.from}>From</Label>
+              <Input id={ids.from} type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="mt-1.5" />
             </div>
             <div>
-              <Label>To</Label>
-              <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1.5" />
+              <Label htmlFor={ids.to}>To</Label>
+              <Input id={ids.to} type="date" value={to} onChange={(e) => setTo(e.target.value)} className="mt-1.5" />
             </div>
             <div>
-              <Label>Min amount</Label>
+              <Label htmlFor={ids.min}>Min amount</Label>
               <Input
+                id={ids.min}
                 type="number"
                 inputMode="decimal"
                 placeholder="0"
@@ -155,8 +198,9 @@ export default function SearchPage() {
               />
             </div>
             <div>
-              <Label>Max amount</Label>
+              <Label htmlFor={ids.max}>Max amount</Label>
               <Input
+                id={ids.max}
                 type="number"
                 inputMode="decimal"
                 placeholder="Any"
@@ -206,10 +250,22 @@ export default function SearchPage() {
       ) : (
         <div>
           <AnimatePresence initial={false}>
-            {results.map((e) => (
+            {visibleResults.map((e) => (
               <ExpenseCard key={e.id} expense={e} meta={friendlyDay(e.occurredAt)} />
             ))}
           </AnimatePresence>
+          {remaining > 0 && (
+            <div className="flex justify-center pt-4">
+              <button
+                type="button"
+                onClick={() => setLimit((n) => n + PAGE_SIZE)}
+                className="flex min-h-11 items-center rounded-xl bg-muted px-5 text-[14px] font-medium text-foreground transition-colors hover:bg-muted/70"
+              >
+                Show more
+                <span className="ml-2 text-muted-foreground tnum">({remaining} left)</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
