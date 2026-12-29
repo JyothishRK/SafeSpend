@@ -10,18 +10,16 @@ test.describe('onboarding', () => {
     await page.goto('/')
     await expect(page).toHaveURL(/\/welcome$/)
     await expect(
-      page.getByRole('heading', { name: /Know what you can spend/ }),
+      page.getByRole('heading', { name: /Know what’s safe to spend today/ }),
     ).toBeVisible()
     await expect(
-      page.getByText(
-        'Guest data stays on this device only — no backup, no password, no sync across devices.',
-      ),
+      page.getByText('your entries stay on this device, without a backup'),
     ).toBeVisible()
   })
 
-  test('"Continue as guest" goes to budget setup', async ({ page }) => {
+  test('"Start free" goes to budget setup', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Continue as guest' }).click()
+    await page.getByRole('button', { name: 'Start free' }).first().click()
     await expect(page).toHaveURL(/\/setup$/)
     await expect(
       page.getByRole('heading', { name: 'Set your monthly budget' }),
@@ -32,7 +30,7 @@ test.describe('onboarding', () => {
     page,
   }) => {
     await page.goto('/')
-    await page.getByRole('button', { name: 'Continue as guest' }).click()
+    await page.getByRole('button', { name: 'Start free' }).first().click()
     await expect(page).toHaveURL(/\/setup$/)
 
     await page.getByRole('button', { name: /Skip for now/ }).click()
@@ -46,5 +44,47 @@ test.describe('onboarding', () => {
     await page.reload()
     await expect(page).toHaveURL(/\/$/)
     await expect(page.getByRole('heading', { name: /Hi, Guest/ })).toBeVisible()
+  })
+})
+
+test.describe('landing page', () => {
+  test('loads everything from its own address, also with the video playing', async ({ page, baseURL }) => {
+    const elsewhere: string[] = []
+    page.on('request', (r) => {
+      const url = new URL(r.url())
+      if (/^https?:$/.test(url.protocol) && url.origin !== new URL(baseURL!).origin) elsewhere.push(r.url())
+    })
+    await page.goto('/')
+    await page.getByRole('button', { name: /Play the video/ }).click()
+    await expect(page.getByRole('button', { name: /Play the video/ })).toBeHidden()
+    for (const img of await page.locator('img').all()) {
+      await img.scrollIntoViewIfNeeded()
+      await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)
+    }
+    expect(elsewhere).toEqual([])
+  })
+
+  for (const width of [320, 390, 768, 1440]) {
+    test(`fits a ${width} px wide screen`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 })
+      await page.goto('/')
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+      // The root clips what runs over, so look at each element that holds text or a control.
+      const over = await page.evaluate(() =>
+        [...document.querySelectorAll('h1,h2,h3,p,a,button,input,dd,dt,li,code,video')]
+          .filter((e) => {
+            const r = e.getBoundingClientRect()
+            return r.width > 1 && (r.right > innerWidth + 0.5 || r.left < -0.5)
+          })
+          .map((e) => e.textContent?.slice(0, 40)),
+      )
+      expect(over).toEqual([])
+    })
+  }
+
+  test('the last "Start free" opens the budget step at its top', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: 'Start free' }).last().click()
+    await expect(page.getByRole('heading', { name: 'Set your monthly budget' })).toBeInViewport()
   })
 })

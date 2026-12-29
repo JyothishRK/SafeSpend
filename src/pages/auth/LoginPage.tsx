@@ -103,7 +103,7 @@ export default function LoginPage() {
       <p className="mt-2 text-center text-[13px] text-muted-foreground">
         or{' '}
         <Link to="/welcome" className="font-semibold text-primary">
-          continue as guest
+          start without an account
         </Link>
       </p>
     </div>

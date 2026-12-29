@@ -24,7 +24,9 @@ src/
 ├── organisms/       # feature-specific composed UI with local state,
 │   ├── expenses/    #   domain-grouped: ExpenseCard, ExpenseFormSheet,
 │   ├── budget/       #   ExpenseDetailsSheet, ManageRecurringSheet,
-│   └── categories/    #   BudgetSheet, CategoryFormSheet
+│   ├── categories/    #   BudgetSheet, CategoryFormSheet
+│   └── landing/       #   the bands of the landing page (WelcomePage); its
+│                      #   pictures and video are in public/landing
 ├── templates/       # pure layout shells: AuthLayout (no business logic)
 ├── pages/           # route-level compositions, domain-grouped —
 │   ├── dashboard/   #   DashboardPage, CalendarPage, AnalyticsPage,
@@ -147,7 +149,7 @@ every screen — one implementation of the DSS formula.
 
 ```
 boot → useAuthStore.mode: "guest" | "authenticated" | "anonymous"
-anonymous → /welcome
+anonymous → /welcome (the landing page)
 guest → full app, local data only, Profile shows "Create account" CTA
 authenticated → axios attaches Bearer token
   401 → POST /auth/refresh (cookie) → retry once → else logout + /login

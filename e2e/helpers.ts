@@ -1,8 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 
 /**
- * Completes guest onboarding via the real UI flow: Welcome -> "Continue as
- * guest" -> /setup -> "Skip for now" (seeds the default ₹15,000 budget) ->
+ * Completes guest onboarding via the real UI flow: landing page -> "Start free"
+ * -> /setup -> "Skip for now" (seeds the default ₹15,000 budget) ->
  * dashboard. Mirrors the exact path a fresh visitor takes, so it also acts
  * as a standing regression check for the AppLayout `!hasBudget` redirect
  * guard (skip must not bounce back to /setup).
@@ -10,7 +10,7 @@ import { expect, type Page } from '@playwright/test'
 export async function completeGuestOnboarding(page: Page) {
   await page.goto('/')
   await expect(page).toHaveURL(/\/welcome$/)
-  await page.getByRole('button', { name: 'Continue as guest' }).click()
+  await page.getByRole('button', { name: 'Start free' }).first().click()
   await expect(page).toHaveURL(/\/setup$/)
   await page.getByRole('button', { name: /Skip for now/ }).click()
   await expect(page).toHaveURL(/\/$/)
