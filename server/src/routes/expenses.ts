@@ -212,6 +212,30 @@ function reasonOf(err: unknown): string {
   return 'failed'
 }
 
+type PendingRow = ReturnType<typeof toRow> & { deletedAt?: Date }
+
+const occurrenceKey = (ruleId: string, at: Date) => `${ruleId}|${at.getTime()}`
+
+/**
+ * Which of the recurring expenses to be added the account already has, deleted ones included. Earlier app
+ * versions recorded an account's rules on a signed-out device too, and send them at the next sign-in.
+ */
+async function recordedOccurrences(userId: string, operations: BatchOp[], known: Map<string, unknown>) {
+  const sent = operations.flatMap((o) => {
+    if (o.entity !== 'expense' || o.op === 'delete') return []
+    const e = expenseBody.safeParse(o.payload)
+    return e.success && e.data.recurringRuleId && !known.has(e.data.id)
+      ? [{ recurringRuleId: e.data.recurringRuleId, occurredAt: new Date(e.data.occurredAt) }]
+      : []
+  })
+  if (sent.length === 0) return new Set<string>()
+  const rows = await prisma.expense.findMany({
+    where: { userId, OR: sent },
+    select: { recurringRuleId: true, occurredAt: true },
+  })
+  return new Set(rows.map((r) => occurrenceKey(r.recurringRuleId!, r.occurredAt)))
+}
+
 const payloadId = (o: BatchOp) => (o.payload as { id?: unknown } | null)?.id
 
 export async function applyBatch(userId: string, operations: BatchOp[]): Promise<BatchResult[]> {
@@ -241,8 +265,9 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
   const liveCats = new Set<string>(cats.map((c) => c.id))
   const expById = new Map<string, Known>(expRows.map((r) => [r.id, r]))
   const ruleById = new Map<string, Known>(ruleRows.map((r) => [r.id, r]))
+  const recorded = await recordedOccurrences(userId, operations, expById)
 
-  let pendingCreates: { i: number; opId: string; row: ReturnType<typeof toRow> }[] = []
+  let pendingCreates: { i: number; opId: string; row: PendingRow }[] = []
   async function flush() {
     if (pendingCreates.length === 0) return
     const batch = pendingCreates
@@ -272,7 +297,11 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
         const existing = expById.get(e.id)
         if (existing && existing.userId !== userId) throw new Error('id conflict')
         if (!existing) {
-          const row = toRow(userId, e)
+          const row: PendingRow = toRow(userId, e)
+          // Saved as deleted, so that the device that sent it removes its copy when it pulls.
+          if (e.recurringRuleId && recorded.has(occurrenceKey(e.recurringRuleId, row.occurredAt))) {
+            row.updatedAt = row.deletedAt = new Date()
+          }
           pendingCreates.push({ i, opId: op.opId, row })
           expById.set(e.id, { id: e.id, userId, updatedAt: row.updatedAt ?? new Date() })
           continue

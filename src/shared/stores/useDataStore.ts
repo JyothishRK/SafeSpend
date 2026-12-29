@@ -190,6 +190,8 @@ export const useDataStore = create<DataState>()(
 
       addRecurringRule: (input) => {
         const interval = input.interval ?? 1
+        // The form saves today's expense along with the rule, so the rule never starts today, not even before 9:00.
+        const endOfToday = new Date(new Date().setHours(23, 59, 59, 999))
         const rule: RecurringRule = {
           id: uuid(),
           amount: input.amount,
@@ -202,7 +204,7 @@ export const useDataStore = create<DataState>()(
           interval,
           // Said outright: worked out from the first date, the 31st would become the 28th in February.
           dayOfMonth: input.frequency === 'monthly' ? new Date().getDate() : undefined,
-          nextRunAt: initialNextRun(input.frequency, interval).toISOString(),
+          nextRunAt: initialNextRun(input.frequency, interval, null, null, endOfToday).toISOString(),
           active: true,
           createdAt: nowIso(),
           updatedAt: nowIso(),

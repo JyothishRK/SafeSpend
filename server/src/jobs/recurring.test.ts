@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { dayKey } from '../lib/zonedTime.js'
 
-type Rule = { id: string; userId: string; categoryId: string; nextRunAt: Date; active: boolean; frequency: string; interval: number }
-const db = vi.hoisted(() => ({ rules: [] as Rule[], created: [] as string[], ids: new Set<string>(), broken: '' }))
+type Rule = { id: string; userId: string; categoryId: string; nextRunAt: Date; active: boolean; frequency: string; interval: number; updatedAt: Date }
+const db = vi.hoisted(() => ({ rules: [] as Rule[], created: [] as string[], ids: new Set<string>(), earlier: [] as string[], broken: '', meanwhile: () => {} }))
 
 vi.mock('../env.js', () => ({ env: { timeZone: 'Asia/Kolkata' } }))
 vi.mock('../lib/prisma.js', () => ({
@@ -14,15 +14,18 @@ vi.mock('../lib/prisma.js', () => ({
           .sort((a, b) => +a.nextRunAt - +b.nextRunAt)
           .slice(0, take)
           .map((r) => ({ ...r, user: { timeZone: null } })),
-      update: async ({ where, data }: { where: { id: string }; data: Partial<Rule> }) => Object.assign(db.rules.find((r) => r.id === where.id)!, data),
-      updateMany: async ({ where, data }: { where: { id: string; nextRunAt: Date }; data: Partial<Rule> }) => {
-        const found = db.rules.filter((r) => r.id === where.id && +r.nextRunAt === +where.nextRunAt)
-        for (const r of found) Object.assign(r, data)
+      updateMany: async ({ where, data }: { where: { id: string; nextRunAt: Date; updatedAt: Date }; data: Partial<Rule> }) => {
+        const found = db.rules.filter((r) => r.id === where.id && +r.nextRunAt === +where.nextRunAt && +r.updatedAt === +where.updatedAt)
+        for (const r of found) Object.assign(r, data, { updatedAt: new Date(+r.updatedAt + 1) })
         return { count: found.length }
       },
     },
     category: { findUnique: async ({ where }: { where: { userId_id: { userId: string; id: string } } }) => (where.userId_id.id === 'gone' || where.userId_id.userId === 'other' ? null : { deletedAt: null }) },
     expense: {
+      findFirst: async ({ where }: { where: { recurringRuleId: string; occurredAt: Date } }) => {
+        db.meanwhile()
+        return db.earlier.includes(`${where.recurringRuleId} ${+where.occurredAt}`) ? { id: 'x' } : null
+      },
       createMany: async ({ data: [row] }: { data: [{ id: string; recurringRuleId: string }] }) => {
         if (row.recurringRuleId === db.broken) throw new Error('no')
         if (db.ids.has(row.id)) return { count: 0 }
@@ -37,10 +40,10 @@ vi.mock('../lib/prisma.js', () => ({
 const { processRecurringRules } = await import('./recurring.js')
 
 const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000)
-const rule = (id: string, over: Partial<Rule> = {}): Rule => ({ id, userId: 'u', categoryId: 'food', nextRunAt: hoursAgo(1), active: true, frequency: 'monthly', interval: 1, ...over })
+const rule = (id: string, over: Partial<Rule> = {}): Rule => ({ id, userId: 'u', categoryId: 'food', nextRunAt: hoursAgo(1), active: true, frequency: 'monthly', interval: 1, updatedAt: hoursAgo(5), ...over })
 
 describe('processRecurringRules', () => {
-  beforeEach(() => Object.assign(db, { rules: [], created: [], ids: new Set(), broken: '' }))
+  beforeEach(() => Object.assign(db, { rules: [], created: [], ids: new Set(), earlier: [], broken: '', meanwhile: () => {} }))
 
   it("is not held up by hundreds of another user's rules without a category", async () => {
     db.rules = [...Array.from({ length: 300 }, (_, i) => rule(`x${i}`, { userId: 'other', categoryId: 'gone', nextRunAt: hoursAgo(50) })), rule('mine')]
@@ -99,5 +102,21 @@ describe('processRecurringRules', () => {
     expect(await processRecurringRules()).toBe(0)
     expect(db.created).toHaveLength(1)
     expect(db.rules[0]!.nextRunAt).toEqual(next)
+  })
+  it('does not record a date again that has an expense from before, and moves on', async () => {
+    db.rules = [rule('old')]
+    db.earlier = [`old ${+db.rules[0]!.nextRunAt}`]
+    expect(await processRecurringRules()).toBe(0)
+    expect(+db.rules[0]!.nextRunAt).toBeGreaterThan(Date.now())
+  })
+  it('keeps an edit made while it runs', async () => {
+    db.rules = [rule('edited', { frequency: 'daily' })]
+    db.meanwhile = () => {
+      db.meanwhile = () => {}
+      Object.assign(db.rules[0]!, { interval: 3, updatedAt: new Date() })
+    }
+    const due = db.rules[0]!.nextRunAt
+    expect(await processRecurringRules()).toBe(1)
+    expect(+db.rules[0]!.nextRunAt).toBe(+due + 3 * 86_400_000)
   })
 })

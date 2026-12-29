@@ -1,4 +1,4 @@
-import type { RecurringRule } from '@prisma/client'
+import type { Prisma, RecurringRule } from '@prisma/client'
 import cron from 'node-cron'
 import { env } from '../env.js'
 import { advanceNextRun, dayOfMonthAt, occurrenceId, skipTo, type Frequency } from '../lib/recurring.js'
@@ -57,6 +57,10 @@ export async function processRecurringRules(): Promise<number> {
  * A rule whose category is gone goes to "Others", or is paused without one.
  */
 async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> {
+  // Only if nobody changed the rule since it was read. Otherwise it is still due, and the next page reads it again.
+  const change = (data: Prisma.RecurringRuleUpdateManyMutationInput) =>
+    prisma.recurringRule.updateMany({ where: { id: rule.id, nextRunAt: rule.nextRunAt, updatedAt: rule.updatedAt }, data })
+
   const cat = await prisma.category.findUnique({
     where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
   })
@@ -65,12 +69,9 @@ async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> 
     const others = await prisma.category.findUnique({
       where: { userId_id: { userId: rule.userId, id: FALLBACK_CATEGORY_ID } },
     })
-    if (others && !others.deletedAt && rule.categoryId !== FALLBACK_CATEGORY_ID) {
-      await prisma.recurringRule.update({ where: { id: rule.id }, data: { categoryId: FALLBACK_CATEGORY_ID } })
-      return runRule({ ...rule, categoryId: FALLBACK_CATEGORY_ID }, timeZone)
-    }
-    await prisma.recurringRule.update({ where: { id: rule.id }, data: { active: false } })
-    return false
+    const canMove = others && !others.deletedAt && rule.categoryId !== FALLBACK_CATEGORY_ID
+    await change(canMove ? { categoryId: FALLBACK_CATEGORY_ID } : { active: false })
+    return false // a moved rule is recorded from the next page
   }
 
   const frequency = rule.frequency as Frequency
@@ -78,10 +79,22 @@ async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> 
   const cutoff = new Date(Date.now() - MAX_LATE_MS)
   const occurredAt = skipTo(cutoff, rule.nextRunAt, frequency, rule.interval, timeZone, dayOfMonth)
   if (occurredAt.getTime() > Date.now()) {
-    await prisma.recurringRule.update({ where: { id: rule.id }, data: { nextRunAt: occurredAt, dayOfMonth } })
+    await change({ nextRunAt: occurredAt, dayOfMonth })
     return false
   }
   const nextRunAt = advanceNextRun(occurredAt, frequency, rule.interval, timeZone, dayOfMonth)
+
+  const moveOn = () => change({ lastRunAt: occurredAt, nextRunAt, dayOfMonth })
+
+  // Expenses from before occurrences had an id of their own, and from devices. One its owner deleted counts too.
+  const recorded = await prisma.expense.findFirst({
+    where: { userId: rule.userId, occurredAt, recurringRuleId: rule.id },
+    select: { id: true },
+  })
+  if (recorded) {
+    await moveOn()
+    return false
+  }
 
   const [{ count }] = await prisma.$transaction([
     prisma.expense.createMany({
@@ -100,11 +113,7 @@ async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> 
       }],
       skipDuplicates: true,
     }),
-    // Only from the date it was read with, so that an edit made meanwhile is kept.
-    prisma.recurringRule.updateMany({
-      where: { id: rule.id, nextRunAt: rule.nextRunAt },
-      data: { lastRunAt: occurredAt, nextRunAt, dayOfMonth },
-    }),
+    moveOn(),
   ])
   return count === 1
 }
