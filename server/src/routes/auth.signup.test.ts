@@ -3,13 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../env.js', () => ({ env: { isProd: false, timeZone: 'Asia/Kolkata' } }))
 vi.mock('../lib/prisma.js', () => ({ prisma: {} }))
 
-const { createUser, registerSchema } = await import('./auth.js')
+const { createUser, registerSchema, withPasswordHash } = await import('./auth.js')
 
 async function signUp(more: Record<string, unknown>) {
   const create = vi.fn(async ({ data }) => data)
   const db = { user: { findUnique: async () => null, create } } as never
   const input = registerSchema.parse({ name: 'Asha', email: 'a@b.co', password: 'longenough', ...more })
-  const { currency, timeZone } = await createUser(input, db)
+  const { currency, timeZone } = await createUser(await withPasswordHash(input), db)
   return { currency, timeZone }
 }
 

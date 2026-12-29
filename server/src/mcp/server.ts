@@ -272,9 +272,11 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const zone = await zoneFor(userId, input.time_zone)
+        const [zone, { category, names }] = await Promise.all([
+          zoneFor(userId, input.time_zone),
+          findCategory(userId, input.category),
+        ])
         const occurredAt = instantFor(input.date, zone)
-        const { category, names } = await findCategory(userId, input.category)
         const body = expenseBody.parse({
           id: randomUUID(),
           amount: minor(input.amount),

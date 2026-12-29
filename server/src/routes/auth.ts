@@ -163,16 +163,26 @@ async function issueSession(
   return { accessToken: signAccessToken({ sub: user.id, email: user.email, sid: familyId }), refreshToken: token }
 }
 
+type NewUser = Omit<z.infer<typeof registerSchema>, 'password'> & { passwordHash: string }
+
+/**
+ * Hashes the password for createUser. Call it before opening a transaction: on a small server a hash can
+ * take a second, and a few sign-ups at once would keep their connections past the transaction's time limit.
+ */
+export async function withPasswordHash<T extends { password: string }>({ password, ...rest }: T) {
+  return { ...rest, passwordHash: await hashPassword(password) }
+}
+
 /** `db` is the transaction client during guest upgrade so the account and its
  * imported rows commit together — a failed import must not leave a bare user. */
-export async function createUser(input: z.infer<typeof registerSchema>, db: Prisma.TransactionClient = prisma) {
+export async function createUser(input: NewUser, db: Prisma.TransactionClient = prisma) {
   const existing = await db.user.findUnique({ where: { email: input.email } })
   if (existing) throw new HttpError('CONFLICT', 'An account with this email already exists')
   return db.user.create({
     data: {
       name: input.name,
       email: input.email,
-      passwordHash: await hashPassword(input.password),
+      passwordHash: input.passwordHash,
       timeZone: input.timeZone,
       // An app version from before this sends neither, and shows rupees: the database's default.
       currency: input.currency ?? (input.timeZone === undefined ? undefined : currencyForZone(input.timeZone ?? undefined)),
@@ -184,8 +194,7 @@ export async function createUser(input: z.infer<typeof registerSchema>, db: Pris
 export const authRouter = Router()
 
 authRouter.post('/register', limits.signUps, async (req, res) => {
-  const input = registerSchema.parse(req.body)
-  const user = await createUser(input)
+  const user = await createUser(await withPasswordHash(registerSchema.parse(req.body)))
   await prisma.category.createMany({
     data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })),
   })
@@ -197,6 +206,7 @@ authRouter.post('/register', limits.signUps, async (req, res) => {
 authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
   const input = registerSchema.extend({ snapshot: snapshotSchema }).parse(req.body)
   const { snapshot } = input
+  const account = await withPasswordHash(input)
 
   const categories = snapshot.categories.length
     ? snapshot.categories
@@ -204,7 +214,7 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
   const categoryIds = new Set(categories.map((c) => c.id))
 
   const { user, imported } = await prisma.$transaction(async (tx) => {
-    const created = await createUser(input, tx)
+    const created = await createUser(account, tx)
     await tx.category.createMany({ data: categories.map((c) => ({ ...c, userId: created.id })) })
     const validExpenses = snapshot.expenses.filter((e) => categoryIds.has(e.categoryId))
     await tx.expense.createMany({
@@ -242,7 +252,8 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
         recurringRules: validRules.length,
       },
     }
-  })
+    // Years of guest entries take a while on a small server. Prisma's default of 5 s would undo them all.
+  }, { timeout: 30_000 })
 
   const tokens = await issueSession(req, res, user)
   ok(res, { user: publicUser(user), ...tokens, imported }, 201)
@@ -291,7 +302,7 @@ authRouter.post('/refresh', limits.tokenRefresh, async (req, res) => {
   }
   if (inGrace) {
     // Family already fully revoked (logout / reset / theft) ⇒ grace must not resurrect it.
-    const live = await prisma.refreshToken.count({ where: { familyId: row.familyId, revokedAt: null } })
+    const live = await prisma.refreshToken.count({ where: { userId: row.userId, familyId: row.familyId, revokedAt: null } })
     if (!live) throw new HttpError('UNAUTHORIZED', 'Invalid refresh token')
     await prisma.refreshToken.create({ data: newRow })
   } else {

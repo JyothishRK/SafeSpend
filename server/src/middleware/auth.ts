@@ -26,7 +26,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   } catch {
     throw invalid()
   }
-  if (payload.sid && !(await isSessionLive(payload.sid))) throw invalid()
+  if (payload.sid && !(await isSessionLive(payload.sub, payload.sid))) throw invalid()
   req.userId = payload.sub
   req.sessionId = payload.sid
   next()

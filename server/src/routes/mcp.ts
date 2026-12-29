@@ -19,7 +19,7 @@ async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
     // Expired or not ours.
   }
   // Outside the try: a database that is down is a server error, not a reason to sign in again.
-  if (!token || (token.sid && !(await isSessionLive(token.sid)))) {
+  if (!token || (token.sid && !(await isSessionLive(token.sub, token.sid)))) {
     res
       .status(401)
       .set(
