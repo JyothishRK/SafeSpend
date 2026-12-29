@@ -10,8 +10,10 @@ vi.mock('@/shared/services/api/endpoints', () => ({ meApi: { update } }))
 
 const settings = () => useSettingsStore.getState()
 
+/** Read once: a second spy on the method would otherwise call itself. */
+const real = Intl.DateTimeFormat.prototype.resolvedOptions
+
 function deviceIn(timeZone: string) {
-  const real = Intl.DateTimeFormat.prototype.resolvedOptions
   vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
     return { ...real.call(this), timeZone }
   })

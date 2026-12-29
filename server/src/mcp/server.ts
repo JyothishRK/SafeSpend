@@ -468,7 +468,7 @@ export function buildServer(userId: string) {
       title: 'Edit expense',
       description: 'Change one or more details of an existing expense by its id. Details that are left out stay as they are.',
       inputSchema: {
-        id: z.string().uuid('Not an expense id'),
+        id: z.guid('Not an expense id'),
         amount: amount.optional(),
         title: title.optional(),
         category: categoryName.optional(),
@@ -506,7 +506,7 @@ export function buildServer(userId: string) {
     {
       title: 'Delete expense',
       description: 'Delete one expense by its id.',
-      inputSchema: { id: z.string().uuid('Not an expense id') },
+      inputSchema: { id: z.guid('Not an expense id') },
       annotations: changes,
     },
     ({ id }) =>
@@ -522,7 +522,7 @@ export function buildServer(userId: string) {
     {
       title: 'Stop recurring expense',
       description: 'Stop a recurring expense by its id, so that no more are recorded. Expenses already recorded stay.',
-      inputSchema: { id: z.string().uuid('Not a recurring expense id') },
+      inputSchema: { id: z.guid('Not a recurring expense id') },
       annotations: changes,
     },
     ({ id }) =>

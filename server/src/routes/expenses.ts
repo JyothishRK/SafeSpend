@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, boundedArray, dueAt, idText, styleText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, styleText, uuidText } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
@@ -10,7 +10,7 @@ import { settingsOf } from '../lib/settings.js'
 import { requireAuth } from '../middleware/auth.js'
 
 export const expenseBody = z.object({
-  id: z.string().uuid(),
+  id: uuidText,
   amount: amountMinor,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
@@ -134,7 +134,8 @@ export const batchSchema = z.object({
       opId: z.string().max(100),
       entity: z.enum(['expense', 'category', 'budget', 'recurringRule']),
       op: z.enum(['create', 'update', 'delete']),
-      payload: z.unknown(),
+      /** Checked for each operation, so that a missing one fails alone and not the whole batch. */
+      payload: z.unknown().optional(),
       ts: z.string().max(40),
     }),
     100,
@@ -157,7 +158,7 @@ const budgetPayload = z.object({
 })
 
 const recurringPayload = z.object({
-  id: z.string().uuid(),
+  id: uuidText,
   amount: amountMinor,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),

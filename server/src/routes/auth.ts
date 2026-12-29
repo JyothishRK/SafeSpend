@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client'
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { amountMinor, boundedArray, dueAt, idText, styleText } from '../lib/bounded.js'
+import { amountMinor, boundedArray, dueAt, idText, styleText, uuidText } from '../lib/bounded.js'
 import { currencyForZone, isCurrency } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
@@ -47,7 +47,7 @@ const cut = (max: number) => z.string().transform((s) => s.slice(0, max))
 const snapshotSchema = z.object({
   expenses: boundedArray(
     z.object({
-      id: z.string().uuid(),
+      id: uuidText,
       amount: amountMinor,
       title: cut(120).pipe(z.string().min(1)),
       note: cut(500).optional(),
@@ -80,7 +80,7 @@ const snapshotSchema = z.object({
   ),
   recurringRules: boundedArray(
       z.object({
-        id: z.string().uuid(),
+        id: uuidText,
         amount: amountMinor,
         title: cut(120).pipe(z.string().min(1)),
         note: cut(500).optional(),

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, idText } from '../lib/bounded.js'
+import { amountMinor, idText, uuidText } from '../lib/bounded.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { dayOfMonthAt, initialNextRun } from '../lib/recurring.js'
 import { prisma } from '../lib/prisma.js'
@@ -8,7 +8,7 @@ import { assertRoom } from '../lib/quota.js'
 import { settingsOf } from '../lib/settings.js'
 import { requireAuth } from '../middleware/auth.js'
 
-const ruleBody = z.object({
+const ruleFields = z.object({
   amount: amountMinor,
   title: z.string().trim().min(1).max(120),
   note: z.string().max(500).nullish(),
@@ -16,10 +16,13 @@ const ruleBody = z.object({
   paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
   merchant: z.string().max(120).nullish(),
   frequency: z.enum(['daily', 'weekly', 'monthly']),
-  interval: z.number().int().min(1).max(12).default(1),
+  interval: z.number().int().min(1).max(12),
   dayOfWeek: z.number().int().min(0).max(6).optional(),
   dayOfMonth: z.number().int().min(1).max(31).optional(),
 })
+export const ruleBody = ruleFields.extend({ interval: ruleFields.shape.interval.default(1) })
+/** Without the default: zod fills defaults in even when a field is optional, so an edit would reset the interval. */
+export const rulePatch = ruleFields.partial()
 
 async function assertCategory(userId: string, categoryId: string) {
   const cat = await prisma.category.findUnique({
@@ -46,7 +49,7 @@ recurringRouter.get('/', async (req, res) => {
 // Idempotent when the client supplies its own id: replaying a create returns
 // the stored rule, matching POST /expenses so offline callers can retry safely.
 recurringRouter.post('/', async (req, res) => {
-  const input = ruleBody.extend({ id: z.string().uuid().optional() }).parse(req.body)
+  const input = ruleBody.extend({ id: uuidText.optional() }).parse(req.body)
   if (input.id) {
     const existing = await prisma.recurringRule.findUnique({ where: { id: input.id } })
     if (existing) {
@@ -79,7 +82,7 @@ recurringRouter.post('/', async (req, res) => {
 })
 
 recurringRouter.put('/:id', async (req, res) => {
-  const input = ruleBody.partial().parse(req.body)
+  const input = rulePatch.parse(req.body)
   const existing = await prisma.recurringRule.findFirst({
     where: { id: req.params.id, userId: req.userId, deletedAt: null },
   })
