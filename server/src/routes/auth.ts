@@ -247,7 +247,8 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
         recurringRules: validRules.length,
       },
     }
-  })
+    // Years of guest entries take a while on a small server. Prisma's default of 5 s would undo them all.
+  }, { timeout: 30_000 })
 
   const tokens = await issueSession(req, res, user)
   ok(res, { user: publicUser(user), ...tokens, imported }, 201)

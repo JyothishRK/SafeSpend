@@ -39,7 +39,7 @@ All limits are in `server/src/middleware/limits.ts`. A blocked request gets `429
 ## Data
 
 - Every query is limited to the signed-in user.
-- The connection to the database is always encrypted. Its certificate is not checked: Supabase signs it itself.
+- The connection to the database is always encrypted. Its certificate is not checked, as before.
 - Requests are limited to 100 KB (2 MB for guest upgrade and offline sync), arrays are measured before their
   items are checked (`lib/bounded.ts`), and an account has row quotas (`lib/quota.ts`).
 - Push messages go only to the browsers' own push services, so a saved address cannot reach other hosts.

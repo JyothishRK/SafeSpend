@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { inspect } from 'node:util'
 import { databaseConfig } from './database.js'
 
 describe('databaseConfig', () => {
@@ -14,6 +15,18 @@ describe('databaseConfig', () => {
     expect(databaseConfig('postgresql://u:p@db.example.com/x').pool.ssl).toBeTruthy()
     expect(databaseConfig('postgresql://u:p@db.example.com/x?sslmode=disable').pool.ssl).toBeTruthy()
     expect(databaseConfig('postgresql://u:p@localhost:5432/x').pool.ssl).toBeUndefined()
+  })
+
+  it('takes a lone % as it is, and never shows a broken address', () => {
+    expect(databaseConfig('postgresql://u:100%@localhost/x').pool.password).toBe('100%')
+    let error: unknown
+    try {
+      databaseConfig('postgresql://u:SECRET/pw@localhost:5432/x')
+    } catch (err) {
+      error = err
+    }
+    expect(error).toBeInstanceOf(Error)
+    expect(inspect(error)).not.toContain('SECRET')
   })
 
   it('keeps the schema', () => {

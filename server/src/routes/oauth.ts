@@ -218,7 +218,7 @@ async function signUp(req: Request, res: Response) {
     const user = await createUser({ ...account, ...(!input.timeZone && { currency: FALLBACK_CURRENCY }) }, tx)
     await tx.category.createMany({ data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })) })
     return user
-  })
+  }, { timeout: 15_000 })
 }
 
 // ---------- Forgotten password ----------
