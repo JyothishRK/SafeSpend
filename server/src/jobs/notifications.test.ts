@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const { prisma, sendPush } = vi.hoisted(() => ({
   prisma: {
     notificationSettings: { findMany: vi.fn(), update: vi.fn() },
-    budget: { findUnique: vi.fn() },
+    budget: { findUnique: vi.fn(), findFirst: vi.fn() },
     expense: { findMany: vi.fn(), count: vi.fn() },
   },
   sendPush: vi.fn(),
@@ -32,6 +32,7 @@ describe('notifications', () => {
     vi.clearAllMocks()
     sendPush.mockResolvedValue(true)
     prisma.budget.findUnique.mockResolvedValue({ amount: 310_000 })
+    prisma.budget.findFirst.mockResolvedValue(null)
     prisma.expense.findMany.mockResolvedValue([])
     prisma.expense.count.mockResolvedValue(0)
   })
@@ -47,7 +48,7 @@ describe('notifications', () => {
 
     vi.setSystemTime('2027-01-19T13:00:00Z')
     await sendMorningDigests()
-    expect(sendPush.mock.calls[0]![1].body).toBe('Your daily limit is $100. Savings so far: $1,799.')
+    expect(sendPush.mock.calls[0]![1].body).toBe('Safe to spend today: $238.46. Savings so far: $1,799.')
 
     prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD', { lastMorningAt: new Date() })])
     vi.setSystemTime('2027-01-19T13:30:00Z')
@@ -60,7 +61,7 @@ describe('notifications', () => {
     prisma.expense.findMany.mockResolvedValue([])
     vi.setSystemTime('2027-01-19T13:00:00Z')
     await sendMorningDigests()
-    expect(sendPush.mock.calls[0]![1].body).toBe('Your daily limit is $100.')
+    expect(sendPush.mock.calls[0]![1].body).toBe('Safe to spend today: $238.46.')
   })
 
   it('goes on after a person whose notification fails', async () => {
@@ -78,6 +79,48 @@ describe('notifications', () => {
     await sendDailyReminders()
     expect(sendPush).toHaveBeenCalledTimes(1)
     expect(prisma.expense.count.mock.calls[0]![0].where.occurredAt.gte.toISOString()).toBe('2027-01-18T18:30:00.000Z')
+  })
+
+  it('carries last month\'s budget into a new month for the morning digest', async () => {
+    // No row for January yet: December\'s 3,100 holds, as it does in the app.
+    prisma.budget.findUnique.mockResolvedValue(null)
+    prisma.budget.findFirst.mockResolvedValue({ amount: 310_000, mils: 0, month: '2026-12' })
+    prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD')])
+    prisma.expense.findMany.mockResolvedValue([{ amount: 288_300, mils: 0, occurredAt: new Date('2027-01-05T12:00:00Z') }])
+    vi.setSystemTime('2027-01-19T13:00:00Z') // 8:00 in New York
+    await sendMorningDigests()
+    expect(prisma.budget.findFirst.mock.calls[0]![0].where).toEqual({ userId: 'u1', month: { lt: '2027-01' } })
+    // 93% used: $217 left over the 13 days from the 19th is $16.69 a day, not a zero limit.
+    expect(sendPush.mock.calls[0]![1].body).toBe('Safe to spend today: $16.69. Savings so far: -$1,083.')
+  })
+
+  it('sends no morning digest when no budget has ever been set', async () => {
+    prisma.budget.findUnique.mockResolvedValue(null)
+    prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD')])
+    vi.setSystemTime('2027-01-19T13:00:00Z')
+    await sendMorningDigests()
+    expect(sendPush).not.toHaveBeenCalled()
+    expect(prisma.notificationSettings.update).not.toHaveBeenCalled()
+  })
+
+  it('alerts on a carried-over budget that is past 90%', async () => {
+    prisma.budget.findUnique.mockResolvedValue(null)
+    prisma.budget.findFirst.mockResolvedValue({ amount: 310_000, mils: 0, month: '2026-12' })
+    prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD', { threshold90: true })])
+    prisma.expense.findMany.mockResolvedValue([{ amount: 288_300, mils: 0 }])
+    vi.setSystemTime('2027-01-19T13:00:00Z')
+    await sendThresholdAlerts()
+    expect(sendPush).toHaveBeenCalledTimes(1)
+    expect(sendPush.mock.calls[0]![1].body).toBe('90% of budget used — $2,883 of $3,100 this month.')
+  })
+
+  it('sends no threshold alert when no budget exists at all', async () => {
+    prisma.budget.findUnique.mockResolvedValue(null)
+    prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD')])
+    prisma.expense.findMany.mockResolvedValue([{ amount: 999_900, mils: 0 }])
+    vi.setSystemTime('2027-01-19T13:00:00Z')
+    await sendThresholdAlerts()
+    expect(sendPush).not.toHaveBeenCalled()
   })
 
   it('counts the month of the budget by the person\'s calendar', async () => {

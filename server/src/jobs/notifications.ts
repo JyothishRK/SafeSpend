@@ -1,12 +1,13 @@
 import type { Prisma } from '@prisma/client'
 import cron from 'node-cron'
 import { env } from '../env.js'
-import { budgetSummary } from '../lib/budget.js'
+import { budgetSummary, safeLeftToday } from '../lib/budget.js'
 import { formatMoney } from '../lib/money.js'
 import { isPushEnabled, sendPush } from '../lib/push.js'
 import { prisma } from '../lib/prisma.js'
 import { exact, totalOf } from '../lib/storedAmount.js'
 import { addDays, dayKey, daysInMonthOf, hourOf, zonedInstant } from '../lib/zonedTime.js'
+import { budgetFor } from '../routes/budget.js'
 import { runSafely } from './run.js'
 
 const MORNING = 8
@@ -56,11 +57,13 @@ export async function sendMorningDigests() {
     if (settings.lastMorningAt && settings.lastMorningAt >= todayStart) return
 
     const [budget, expenses] = await Promise.all([
-      prisma.budget.findUnique({ where: { userId_month: { userId: settings.userId, month } } }),
+      budgetFor(settings.userId, month),
       prisma.expense.findMany({
         where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),
     ])
+    // Nothing to say without a budget, not even a zero: a person with none set gets no digest.
+    if (!budget) return
     const spentMonth = totalOf(expenses)
     const spentToday = totalOf(expenses.filter((e) => e.occurredAt >= todayStart))
     const hasHistory = expenses.some((e) => e.occurredAt < todayStart)
@@ -72,14 +75,22 @@ export async function sendMorningDigests() {
       settings.user.currency,
       hasHistory,
     )
+    const safeToday = safeLeftToday(
+      exact(budget),
+      spentMonth,
+      spentToday,
+      Number(today.slice(8)),
+      daysInMonthOf(today),
+      settings.user.currency,
+    )
     const money = (minor: number) => formatMoney(minor, settings.user.currency)
 
     const body =
       summary.status === 'over'
         ? `You're over budget by ${money(-summary.remainingBudget)}. Time for a no-spend day.`
         : summary.hasHistory
-          ? `Your daily limit is ${money(summary.dailyLimit)}. Savings so far: ${money(summary.savings)}.`
-          : `Your daily limit is ${money(summary.dailyLimit)}.`
+          ? `Safe to spend today: ${money(safeToday)}. Savings so far: ${money(summary.savings)}.`
+          : `Safe to spend today: ${money(safeToday)}.`
 
     const sent = await sendPush(subscription, {
       title: 'Good morning — SafeSpend',
@@ -136,7 +147,7 @@ export async function sendThresholdAlerts() {
     const { month, thisMonth } = calendar(now, settings.user.timeZone)
 
     const [budget, expenses] = await Promise.all([
-      prisma.budget.findUnique({ where: { userId_month: { userId: settings.userId, month } } }),
+      budgetFor(settings.userId, month),
       prisma.expense.findMany({
         where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),

@@ -25,7 +25,8 @@ export function createApp() {
   const app = express()
   app.disable('x-powered-by')
   app.use(helmet())
-  app.use(cors({ origin: env.corsOrigin, credentials: true }))
+  // maxAge lets the browser reuse a preflight answer instead of asking again for every request. Chrome caps it at 2 hours.
+  app.use(cors({ origin: env.corsOrigin, credentials: true, maxAge: 86400 }))
   // Only a guest's snapshot and an offline outbox can be sizable.
   const smallBody = express.json({ limit: '100kb' })
   const largeBody = express.json({ limit: '2mb' })
