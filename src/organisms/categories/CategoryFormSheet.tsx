@@ -127,7 +127,8 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                   inputMode="decimal"
                   step="0.01"
                   placeholder="No limit"
-                  className="tnum pl-9"
+                  className="tnum"
+                  style={{ paddingLeft: 25 + currencySymbol(currency).length * 11 }}
                   aria-invalid={Boolean(err.limit)}
                   aria-describedby="cat-limit-hint"
                   {...form.register('limit')}

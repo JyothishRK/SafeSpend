@@ -27,7 +27,7 @@ export const env = {
     process.env.RENDER_EXTERNAL_URL ??
     `http://localhost:${process.env.PORT ?? 4000}`
   ).replace(/\/+$/, ''),
-  /** Calendar used by the MCP tools when the caller names no time zone. */
+  /** Calendar of accounts from before time zones were stored, until their browser reports one. */
   timeZone: process.env.APP_TIMEZONE ?? 'Asia/Kolkata',
   jwtSecret: required('JWT_SECRET'),
   refreshTokenTtlMs: 30 * 24 * 60 * 60 * 1000, // 30 days

@@ -8,8 +8,10 @@
  */
 import { isApiEnabled } from '@/shared/services/api/client'
 import { syncApi } from '@/shared/services/api/endpoints'
+import { pushSettings } from '@/shared/services/sync/settings'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import type { OutboxOp } from '@/types'
 
 type SyncError = 'network' | 'server' | null
@@ -108,6 +110,7 @@ async function pullRemote(): Promise<void> {
   const { lastSyncAt, mergeRemote } = useDataStore.getState()
   const remote = await syncApi.pull(lastSyncAt)
   mergeRemote(remote)
+  useSettingsStore.getState().adoptCurrency(remote.settings?.currency)
 }
 
 /** Mutations that landed mid-drain get one more pass once it finishes. */
@@ -131,6 +134,8 @@ export async function syncWithServer(): Promise<void> {
     } catch (e) {
       pushErr = e
     }
+    // Expenses matter more. What was not saved goes with the next sync.
+    await pushSettings().catch(() => {})
     await pullRemote()
     if (pushErr) throw pushErr
     setSyncStatus({ syncing: false, lastError: null })

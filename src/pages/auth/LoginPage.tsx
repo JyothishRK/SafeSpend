@@ -12,6 +12,7 @@ import { resumePush } from '@/pages/profile/services/subscribe'
 import { prepareForAccount } from '@/shared/services/sync/identity'
 import { syncWithServer } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 
 const schema = z.object({
@@ -36,6 +37,7 @@ export default function LoginPage() {
       // Clear any ledger belonging to someone else *before* the session
       // attaches, so the drain can't upload it into this account.
       prepareForAccount(user.id)
+      useSettingsStore.getState().adoptCurrency(user.currency)
       useAuthStore.getState().setSession(user, accessToken, refreshToken)
       void syncWithServer()
       void resumePush(user.id)

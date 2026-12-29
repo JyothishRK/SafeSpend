@@ -1,4 +1,8 @@
 import '@testing-library/jest-dom/vitest'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
+
+// Tests read rupees, wherever they run.
+useSettingsStore.setState({ currency: 'INR' })
 
 // jsdom has no matchMedia — motion/react's useReducedMotion() (and any
 // future prefers-color-scheme/media-query code) calls it unconditionally.

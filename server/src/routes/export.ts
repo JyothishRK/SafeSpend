@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { catNameMap, expensesToCsv, expensesToPdf, expensesToXlsx } from '../lib/exportFormats.js'
 import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
+import { addDays, dayKey, zonedInstant } from '../lib/zonedTime.js'
+import { settingsOf } from '../lib/settings.js'
 import { requireAuth } from '../middleware/auth.js'
 import * as limits from '../middleware/limits.js'
 
@@ -21,6 +23,7 @@ exportRouter.get('/', limits.exports_, async (req, res) => {
     })
     .parse(req.query)
 
+  const { currency, timeZone } = await settingsOf(req.userId)
   const [expenses, categories] = await Promise.all([
     prisma.expense.findMany({
       where: {
@@ -28,8 +31,8 @@ exportRouter.get('/', limits.exports_, async (req, res) => {
         deletedAt: null,
         ...((q.from || q.to) && {
           occurredAt: {
-            ...(q.from && { gte: new Date(q.from) }),
-            ...(q.to && { lte: new Date(`${q.to}T23:59:59.999Z`) }),
+            ...(q.from && { gte: zonedInstant(q.from, timeZone) }),
+            ...(q.to && { lt: zonedInstant(addDays(q.to, 1), timeZone) }),
           },
         }),
       },
@@ -42,18 +45,18 @@ exportRouter.get('/', limits.exports_, async (req, res) => {
     throw new HttpError('VALIDATION_ERROR', `At most ${MAX_ROWS[q.format].toLocaleString('en-US')} expenses fit in one ${q.format.toUpperCase()} file. Choose a shorter period`)
   }
   const names = catNameMap(categories)
-  const stamp = new Date().toISOString().slice(0, 10)
+  const stamp = dayKey(new Date(), timeZone)
 
   if (q.format === 'csv') {
     res
       .type('text/csv')
       .setHeader('Content-Disposition', `attachment; filename="safespend-export-${stamp}.csv"`)
-      .send(expensesToCsv(expenses, names))
+      .send(expensesToCsv(expenses, names, timeZone))
     return
   }
 
   if (q.format === 'xlsx') {
-    const buf = await expensesToXlsx(expenses, names)
+    const buf = await expensesToXlsx(expenses, names, timeZone)
     res
       .type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
       .setHeader('Content-Disposition', `attachment; filename="safespend-export-${stamp}.xlsx"`)
@@ -61,7 +64,7 @@ exportRouter.get('/', limits.exports_, async (req, res) => {
     return
   }
 
-  const pdf = await expensesToPdf(expenses, names)
+  const pdf = await expensesToPdf(expenses, names, timeZone, currency)
   res
     .type('application/pdf')
     .setHeader('Content-Disposition', `attachment; filename="safespend-export-${stamp}.pdf"`)

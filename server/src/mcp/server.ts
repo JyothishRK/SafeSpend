@@ -8,6 +8,8 @@ import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
+import { isCurrency } from '../lib/currencies.js'
+import { settingsOf } from '../lib/settings.js'
 import { addDays, dayKey, isTimeZone, zonedInstant } from '../lib/zonedTime.js'
 import { mcpWritesPerHour } from '../middleware/limits.js'
 import { assertUniqueName, nextSortOrder } from '../routes/categories.js'
@@ -21,8 +23,8 @@ const timeZone = z
   .string()
   .max(64)
   .refine(isTimeZone, 'Unknown time zone. Use a name such as Asia/Kolkata')
-  .default(env.timeZone)
-  .describe(`IANA time zone that decides what "today" is. Default ${env.timeZone}.`)
+  .optional()
+  .describe('IANA time zone that decides what "today" is, for this call only. Leave it out to use the one saved for the account.')
 const day = z
   .string()
   .date('Expected yyyy-MM-dd')
@@ -84,6 +86,8 @@ async function findCategory(userId: string, wanted: string | undefined) {
   return { category, names: namesFrom(categories) }
 }
 
+const zoneFor = async (userId: string, given: string | undefined) => given ?? (await settingsOf(userId)).timeZone
+
 /** Now for today, noon for an earlier day. */
 function instantFor(date: string | undefined, zone: string): Date {
   const now = new Date()
@@ -107,7 +111,7 @@ export function buildServer(userId: string) {
     {
       name: 'safespend',
       title: 'SafeSpend',
-      version: '1.3.0',
+      version: '1.4.0',
       websiteUrl: `${env.publicUrl}/connect.html`,
       icons: [
         { src: `${env.publicUrl}/icon.png`, mimeType: 'image/png', sizes: ['192x192'] },
@@ -116,7 +120,7 @@ export function buildServer(userId: string) {
     },
     {
       instructions:
-        "SafeSpend is the user's own expense tracker. A monthly budget becomes one number a day: what is safe to spend today. It records spending that already happened and never moves money. Amounts are in main units of the account currency. A new account starts with ten categories and no budget.",
+        "SafeSpend is the user's own expense tracker. A monthly budget becomes one number a day: what is safe to spend today. It records spending that already happened and never moves money. Amounts are in main units of the account currency. A new account starts with ten categories and no budget, and takes its currency and time zone from the browser it was opened in. If either is wrong for the user, update_settings changes it.",
     },
   )
 
@@ -130,7 +134,7 @@ export function buildServer(userId: string) {
       inputSchema: { time_zone: timeZone },
       annotations: reads,
     },
-    ({ time_zone }) => run(() => getOverview(userId, time_zone)),
+    ({ time_zone }) => run(async () => getOverview(userId, await zoneFor(userId, time_zone))),
   )
 
   server.registerTool(
@@ -151,7 +155,8 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const to = input.to ?? dayKey(new Date(), input.time_zone)
+        const zone = await zoneFor(userId, input.time_zone)
+        const to = input.to ?? dayKey(new Date(), zone)
         const from = input.from ?? addDays(to, -6)
         if (from > to) throw invalid('"from" must not be after "to"')
         const { category, names } = await findCategory(userId, input.category)
@@ -159,7 +164,7 @@ export function buildServer(userId: string) {
         const where = {
           userId,
           deletedAt: null,
-          occurredAt: inDays(from, to, input.time_zone),
+          occurredAt: inDays(from, to, zone),
           ...(input.category && { categoryId: category.id }),
           ...(contains && { OR: [{ title: contains }, { note: contains }] }),
         }
@@ -179,7 +184,7 @@ export function buildServer(userId: string) {
           currency,
           total: major(all._sum.amount ?? 0),
           count: all._count._all,
-          expenses: shown.map((e) => view(e, names, input.time_zone)),
+          expenses: shown.map((e) => view(e, names, zone)),
           has_more: rows.length > input.limit,
         }
       }),
@@ -200,11 +205,12 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const to = input.to ?? dayKey(new Date(), input.time_zone)
+        const zone = await zoneFor(userId, input.time_zone)
+        const to = input.to ?? dayKey(new Date(), zone)
         const from = input.from ?? `${to.slice(0, 7)}-01`
         if (from > to) throw invalid('"from" must not be after "to"')
         if (Date.parse(to) - Date.parse(from) > 366 * 86_400_000) throw invalid('Choose a range of up to a year')
-        return getSummary(userId, from, to, input.time_zone)
+        return getSummary(userId, from, to, zone)
       }),
   )
 
@@ -235,7 +241,8 @@ export function buildServer(userId: string) {
           currencyOf(userId),
         ])
         const names = namesFrom(categories)
-        return { currency, recurring: rules.map((r) => ruleView(r, names, time_zone)) }
+        const zone = await zoneFor(userId, time_zone)
+        return { currency, recurring: rules.map((r) => ruleView(r, names, zone)) }
       }),
   )
 
@@ -265,7 +272,7 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const zone = input.time_zone
+        const zone = await zoneFor(userId, input.time_zone)
         const occurredAt = instantFor(input.date, zone)
         const { category, names } = await findCategory(userId, input.category)
         const body = expenseBody.parse({
@@ -354,7 +361,7 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const zone = input.time_zone
+        const zone = await zoneFor(userId, input.time_zone)
         const today = dayKey(new Date(), zone)
         if (input.first_date < today) throw invalid('"first_date" must be today or later')
         if (input.first_date > addDays(today, 366)) throw invalid('"first_date" must be within a year')
@@ -410,14 +417,45 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const month = input.month ?? dayKey(new Date(), input.time_zone).slice(0, 7)
+        const zone = await zoneFor(userId, input.time_zone)
+        const month = input.month ?? dayKey(new Date(), zone).slice(0, 7)
         countWrite(userId)
         await prisma.budget.upsert({
           where: { userId_month: { userId, month } },
           create: { userId, month, amount: minor(input.amount) },
           update: { amount: minor(input.amount) },
         })
-        return { saved: true, month, budget: input.amount, ...(await standing(userId, input.time_zone)) }
+        return { saved: true, month, budget: input.amount, ...(await standing(userId, zone)) }
+      }),
+  )
+
+  server.registerTool(
+    'update_settings',
+    {
+      title: 'Change currency or time zone',
+      description:
+        "Change the account's currency, its time zone, or both, here and in the app. Amounts already saved keep their numbers and are not converted. get_overview shows the current ones.",
+      inputSchema: {
+        currency: z.string().trim().max(10).optional().describe('ISO 4217 code, such as USD, EUR or INR'),
+        time_zone: timeZone.describe('IANA time zone, such as America/New_York. It decides when a day starts.'),
+      },
+      annotations: changes,
+    },
+    (input) =>
+      run(async () => {
+        const currency = input.currency?.toUpperCase()
+        if (currency !== undefined && !isCurrency(currency)) throw invalid('Unknown currency. Use its ISO 4217 code, such as USD')
+        if (!currency && !input.time_zone) throw invalid('Nothing to change')
+        const before = await settingsOf(userId)
+        countWrite(userId)
+        await prisma.user.update({ where: { id: userId }, data: { currency, timeZone: input.time_zone } })
+        return {
+          saved: true,
+          before: { currency: before.currency, time_zone: before.timeZone },
+          currency: currency ?? before.currency,
+          time_zone: input.time_zone ?? before.timeZone,
+          ...(currency && currency !== before.currency && { note: 'Amounts already saved were not converted. The budget may need a new amount.' }),
+        }
       }),
   )
 
@@ -440,7 +478,7 @@ export function buildServer(userId: string) {
     },
     (input) =>
       run(async () => {
-        const zone = input.time_zone
+        const zone = await zoneFor(userId, input.time_zone)
         const old = await prisma.expense.findFirst({ where: { id: input.id, userId, deletedAt: null } })
         if (!old) throw new HttpError('NOT_FOUND', 'Expense not found')
         const { category, names } = await findCategory(userId, input.category)
@@ -500,7 +538,7 @@ export function buildServer(userId: string) {
     server.registerPrompt(name, { title: heading, description }, () => ({
       messages: [{ role: 'user', content: { type: 'text', text } }],
     }))
-  prompt('set_up', 'Set up SafeSpend', 'Set a budget and recurring bills for a new account', 'Help me set up SafeSpend. Ask me for my monthly budget and any regular bills such as rent or subscriptions, then save them and show what I can safely spend today.')
+  prompt('set_up', 'Set up SafeSpend', 'Set a budget and recurring bills for a new account', 'Help me set up SafeSpend. Check that my currency and time zone are right, and ask me for my monthly budget and any regular bills such as rent or subscriptions, then save them and show what I can safely spend today.')
   prompt('daily_check_in', 'Daily check-in', "Log today's spending and see what is left", "Let's do my SafeSpend check-in. Show today's expenses, ask what is missing, add it, and tell me what is still safe to spend today.")
   prompt('monthly_review', 'Monthly review', 'See where the money went this month', 'Review my SafeSpend spending this month: the biggest categories, what changed from the period before, and whether I am on track with my budget.')
 

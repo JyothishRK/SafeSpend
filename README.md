@@ -3,7 +3,7 @@
 <p align="center"><strong>Spend without second-guessing.</strong><br>Your entire month in one number, and an expense tracker you just talk to.</p>
 <p align="center">
   <a href="https://github.com/JyothishRK/SafeSpend/actions/workflows/ci.yml"><img src="https://github.com/JyothishRK/SafeSpend/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/MCP-12_tools-0b7468" alt="MCP, 12 tools">
+  <img src="https://img.shields.io/badge/MCP-13_tools-0b7468" alt="MCP, 13 tools">
   <img src="https://img.shields.io/badge/PWA-works_offline-0b7468" alt="PWA, works offline">
   <img src="https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white" alt="TypeScript">
 </p>
@@ -30,7 +30,8 @@ Hold back today and tomorrow's number goes up. Overspend and it goes down. No sp
 your phone shows it too.
 
 - **One number** that already accounts for everything you spent this month
-- **12 tools, one conversation:** budgets, bills, categories and every expense
+- **13 tools, one conversation:** budgets, bills, categories and every expense
+- **Any currency:** it starts in the one used where you are, and you can change it in the app or by telling Claude
 - **Yours alone:** no bank login, no ads, no trackers, and no way to move your money
 
 ## Use it with Claude
@@ -55,7 +56,7 @@ Then say things like:
 | `list_expenses` | `create_category` | `update_expense` |
 | `get_spending_summary` | `add_recurring_expense` | `delete_expense` |
 | `list_categories` | | `stop_recurring_expense` |
-| `list_recurring_expenses` | | |
+| `list_recurring_expenses` | | `update_settings` |
 
 There are also three prompts: `set_up`, `daily_check_in` and `monthly_review`.
 

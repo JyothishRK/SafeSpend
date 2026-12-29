@@ -9,6 +9,7 @@
  */
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 
 /**
  * Start as a guest on a device where an account was signed in before: that ledger is not the guest's to
@@ -21,6 +22,7 @@ export function startAsGuest(confirmLoss: (unsaved: number) => boolean): boolean
     const unsaved = useDataStore.getState().outbox.length
     if (unsaved > 0 && !confirmLoss(unsaved)) return false
     useDataStore.getState().resetAll()
+    useSettingsStore.getState().forgetAccount()
     clearLastUserId()
   }
   continueAsGuest()
@@ -42,7 +44,10 @@ export function prepareForAccount(
   const keepLocal = opts?.guestUpgrade === true || lastUserId === userId
 
   // resetAll() also clears lastSyncAt, so the next sync pulls the full ledger.
-  if (!keepLocal) useDataStore.getState().resetAll()
+  if (!keepLocal) {
+    useDataStore.getState().resetAll()
+    useSettingsStore.getState().forgetAccount()
+  }
   bindLastUserId(userId)
   return !keepLocal
 }

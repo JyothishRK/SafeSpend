@@ -29,7 +29,7 @@ import { Button } from '@/atoms/button'
 import { Input } from '@/atoms/input'
 import { Select } from '@/atoms/select'
 import { Switch } from '@/atoms/switch'
-import { CURRENCIES } from '@/constants/payments'
+import { CurrencySelect } from '@/molecules/CurrencySelect'
 import { ChangePasswordSheet } from '@/organisms/account/ChangePasswordSheet'
 import { DeleteAccountSheet } from '@/organisms/account/DeleteAccountSheet'
 import { DevicesSheet } from '@/organisms/account/DevicesSheet'
@@ -41,7 +41,7 @@ import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
 import { isApiEnabled } from '@/shared/services/api/client'
 import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
-import { getPendingCount, retryParkedOp, syncWithServer } from '@/shared/services/sync/outbox'
+import { getPendingCount, retryParkedOp, scheduleSync, syncWithServer } from '@/shared/services/sync/outbox'
 import { pausePush, subscribeToPush, unsubscribeFromPush } from '@/pages/profile/services/subscribe'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore, type ExpenseInput } from '@/shared/stores/useDataStore'
@@ -360,18 +360,14 @@ export default function ProfilePage() {
           icon={Wallet}
           label="Currency"
           right={
-            <Select
+            <CurrencySelect
               value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              aria-label="Currency"
+              onChange={(code) => {
+                setCurrency(code)
+                scheduleSync()
+              }}
               className="h-11 w-40 bg-transparent"
-            >
-              {CURRENCIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </Select>
+            />
           }
         />
         <Row

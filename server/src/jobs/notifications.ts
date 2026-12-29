@@ -1,11 +1,27 @@
 import cron from 'node-cron'
-import { budgetSummary, monthKey, monthRange } from '../lib/budget.js'
+import { env } from '../env.js'
+import { budgetSummary } from '../lib/budget.js'
+import { formatMoney } from '../lib/money.js'
 import { isPushEnabled, sendPush } from '../lib/push.js'
 import { prisma } from '../lib/prisma.js'
+import { addDays, dayKey, daysInMonthOf, hourOf, zonedInstant } from '../lib/zonedTime.js'
 import { runSafely } from './run.js'
 
-function formatInr(minor: number) {
-  return `₹${(minor / 100).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`
+const MORNING = 8
+const EVENING = 20
+
+/** Today and this month, as the calendar of the person's time zone has them. */
+function calendar(now: Date, timeZone: string | null) {
+  const zone = timeZone ?? env.timeZone
+  const today = dayKey(now, zone)
+  const first = `${today.slice(0, 7)}-01`
+  return {
+    today,
+    month: today.slice(0, 7),
+    hour: hourOf(now, zone),
+    todayStart: zonedInstant(today, zone),
+    thisMonth: { gte: zonedInstant(first, zone), lt: zonedInstant(addDays(first, daysInMonthOf(today)), zone) },
+  }
 }
 
 async function usersWithPush() {
@@ -15,34 +31,34 @@ async function usersWithPush() {
   })
 }
 
-/** Morning digest at 8:00 — today's safe spend. */
-async function sendMorningDigests() {
+/** Morning digest from 8:00 in the person's time zone — today's safe spend. */
+export async function sendMorningDigests() {
   if (!isPushEnabled()) return
   const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
 
   for (const settings of await usersWithPush()) {
     if (!settings.morningDigest || !settings.pushSubscription) continue
+    const { today, month, hour, todayStart, thisMonth } = calendar(now, settings.user.timeZone)
+    if (hour !== MORNING) continue
     if (settings.lastMorningAt && settings.lastMorningAt >= todayStart) continue
 
-    const month = monthKey(now)
-    const { start, end } = monthRange(now)
     const [budget, expenses] = await Promise.all([
       prisma.budget.findUnique({ where: { userId_month: { userId: settings.userId, month } } }),
       prisma.expense.findMany({
-        where: { userId: settings.userId, deletedAt: null, occurredAt: { gte: start, lte: end } },
+        where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),
     ])
     const spentMonth = expenses.reduce((s, e) => s + e.amount, 0)
     const spentToday = expenses
       .filter((e) => e.occurredAt >= todayStart)
       .reduce((s, e) => s + e.amount, 0)
-    const summary = budgetSummary(budget?.amount ?? null, spentMonth, spentToday, now)
+    const summary = budgetSummary(budget?.amount ?? null, spentMonth, spentToday, new Date(`${today}T12:00:00`))
+    const money = (minor: number) => formatMoney(minor, settings.user.currency)
 
     const body =
       summary.status === 'over'
-        ? `You're over budget by ${formatInr(-summary.remainingBudget)}. Time for a no-spend day.`
-        : `Your daily limit is ${formatInr(summary.dailyLimit)}. Savings so far: ${formatInr(summary.savings)}.`
+        ? `You're over budget by ${money(-summary.remainingBudget)}. Time for a no-spend day.`
+        : `Your daily limit is ${money(summary.dailyLimit)}. Savings so far: ${money(summary.savings)}.`
 
     const sent = await sendPush(settings.pushSubscription, {
       title: 'Good morning — SafeSpend',
@@ -57,14 +73,15 @@ async function sendMorningDigests() {
   }
 }
 
-/** Evening reminder if no expense logged today. */
-async function sendDailyReminders() {
+/** Evening reminder from 20:00 in the person's time zone, if no expense was logged today. */
+export async function sendDailyReminders() {
   if (!isPushEnabled()) return
   const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
 
   for (const settings of await usersWithPush()) {
     if (!settings.dailyReminder || !settings.pushSubscription) continue
+    const { hour, todayStart } = calendar(now, settings.user.timeZone)
+    if (hour !== EVENING) continue
     if (settings.lastReminderAt && settings.lastReminderAt >= todayStart) continue
 
     const count = await prisma.expense.count({
@@ -90,19 +107,18 @@ async function sendDailyReminders() {
 }
 
 /** Budget threshold alerts (80 / 90 / 100 %) — once per threshold per month. */
-async function sendThresholdAlerts() {
+export async function sendThresholdAlerts() {
   if (!isPushEnabled()) return
   const now = new Date()
-  const month = monthKey(now)
-  const { start, end } = monthRange(now)
 
   for (const settings of await usersWithPush()) {
     if (!settings.pushSubscription) continue
+    const { month, thisMonth } = calendar(now, settings.user.timeZone)
 
     const [budget, expenses] = await Promise.all([
       prisma.budget.findUnique({ where: { userId_month: { userId: settings.userId, month } } }),
       prisma.expense.findMany({
-        where: { userId: settings.userId, deletedAt: null, occurredAt: { gte: start, lte: end } },
+        where: { userId: settings.userId, deletedAt: null, occurredAt: thisMonth },
       }),
     ])
     if (!budget?.amount) continue
@@ -123,7 +139,7 @@ async function sendThresholdAlerts() {
 
     const sent = await sendPush(settings.pushSubscription, {
       title: 'Budget alert',
-      body: `${highest.label} — ${formatInr(spent)} of ${formatInr(budget.amount)} this month.`,
+      body: `${highest.label} — ${formatMoney(spent, settings.user.currency)} of ${formatMoney(budget.amount, settings.user.currency)} this month.`,
     })
     if (sent) {
       await prisma.notificationSettings.update({
@@ -136,8 +152,9 @@ async function sendThresholdAlerts() {
 
 export function startNotificationJobs() {
   if (!isPushEnabled()) return
-  cron.schedule('0 8 * * *', () => runSafely('push', sendMorningDigests))
-  cron.schedule('0 20 * * *', () => runSafely('push', sendDailyReminders))
+  // Twice an hour, since some time zones, such as India's, are off by half an hour. Each is sent once a day.
+  cron.schedule('0,30 * * * *', () => runSafely('push', sendMorningDigests))
+  cron.schedule('0,30 * * * *', () => runSafely('push', sendDailyReminders))
   cron.schedule('0 * * * *', () => runSafely('push', sendThresholdAlerts))
   console.log('[push] notification cron jobs scheduled')
 }

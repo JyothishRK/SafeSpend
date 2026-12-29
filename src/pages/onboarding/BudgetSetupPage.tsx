@@ -3,20 +3,23 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { Button } from '@/atoms/button'
 import { Input } from '@/atoms/input'
 import { getDaysInMonth } from 'date-fns'
+import { defaultBudgetMinor } from '@/constants/currencies'
+import { CurrencySelect } from '@/molecules/CurrencySelect'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { currencySymbol, formatMoney, toMinor } from '@/shared/lib/money'
+import { scheduleSync } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 
 // AppLayout hard-redirects to /setup whenever no budget exists for the
 // current month, so "skip" can't leave the budget unset — it has to seed
-// something. 15,000 matches this page's own placeholder value.
-const DEFAULT_BUDGET_MINOR = 1_500_000
+// something, which is also this page's own placeholder value.
 
 export default function BudgetSetupPage() {
   const mode = useAuthStore((s) => s.mode)
   const currency = useSettingsStore((s) => s.currency)
+  const setCurrency = useSettingsStore((s) => s.setCurrency)
   const setBudget = useDataStore((s) => s.setBudget)
   const hasBudget = useDataStore((s) => Boolean(s.budgets[monthKey(new Date())]))
   const [value, setValue] = useState('')
@@ -27,6 +30,8 @@ export default function BudgetSetupPage() {
   if (hasBudget) return <Navigate to="/" replace />
 
   const minor = toMinor(value)
+  const symbol = currencySymbol(currency)
+  const startWith = defaultBudgetMinor(currency)
   const perDay = minor > 0 ? Math.floor(minor / getDaysInMonth(new Date())) : 0
 
   const submit = (e: React.FormEvent) => {
@@ -49,18 +54,28 @@ export default function BudgetSetupPage() {
       <form onSubmit={submit} className="mt-10">
         <div className="relative">
           <span className="pointer-events-none absolute top-1/2 left-5 -translate-y-1/2 text-3xl font-medium text-muted-foreground">
-            {currencySymbol(currency)}
+            {symbol}
           </span>
           <Input
             autoFocus
             type="number"
             inputMode="numeric"
             min="1"
-            placeholder="15,000"
+            placeholder={(startWith / 100).toLocaleString(currency === 'INR' ? 'en-IN' : undefined)}
             value={value}
             onChange={(e) => setValue(e.target.value)}
             aria-label="Monthly budget"
-            className="num-display h-20 rounded-card pl-12 text-[40px]"
+            className="num-display h-20 rounded-card text-[40px]"
+            style={{ paddingLeft: 28 + symbol.length * 20 }}
+          />
+        </div>
+        <div className="mt-3">
+          <CurrencySelect
+            value={currency}
+            onChange={(code) => {
+              setCurrency(code)
+              scheduleSync()
+            }}
           />
         </div>
         <p className="tnum mt-3 h-5 text-center text-[13px] font-medium text-muted-foreground">
@@ -75,12 +90,12 @@ export default function BudgetSetupPage() {
         <button
           type="button"
           onClick={() => {
-            setBudget(monthKey(new Date()), DEFAULT_BUDGET_MINOR)
+            setBudget(monthKey(new Date()), startWith)
             navigate('/', { replace: true })
           }}
           className="mt-4 w-full text-center text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
-          Skip for now — start with {formatMoney(DEFAULT_BUDGET_MINOR, currency)}, edit anytime
+          Skip for now — start with {formatMoney(startWith, currency)}, edit anytime
         </button>
       </form>
     </div>

@@ -21,6 +21,8 @@ model User {
   name          String
   avatarUrl     String?
   currency      String   @default("INR")
+  /// IANA name. Decides what "today" is for Claude, reminders and exports. Null until a browser reports it.
+  timeZone      String?
   theme         String   @default("system")
   emailVerified Boolean  @default(false)
   createdAt     DateTime @default(now())

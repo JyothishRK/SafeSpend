@@ -41,6 +41,17 @@ export function dayKey(at: Date, timeZone: string): string {
   return `${p.year}-${p.month}-${p.day}`
 }
 
+/** 0 to 23, as a clock in that zone shows it. */
+export function hourOf(at: Date, timeZone: string): number {
+  return Number(parts(at, timeZone).hour)
+}
+
+/** HH:mm, as a clock in that zone shows it. */
+export function timeOf(at: Date, timeZone: string): string {
+  const p = parts(at, timeZone)
+  return `${p.hour}:${p.minute}`
+}
+
 function offsetMs(at: number, timeZone: string): number {
   const p = parts(new Date(at), timeZone)
   const wall = Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!, +p.second!)
