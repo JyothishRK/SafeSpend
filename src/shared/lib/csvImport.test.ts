@@ -88,6 +88,43 @@ describe('parseExpenseCsv', () => {
   it('reports a missing column', () => {
     expect(parse('date,title\n2026-06-01,A').headerError).toBe('Missing required column(s): amount')
   })
+
+  it('accepts a semicolon-separated file', () => {
+    const { rows } = parse('date;amount;title\n2026-06-01;451.5;Lunch')
+    expect(rows[0]?.input).toMatchObject({ amount: 45150, title: 'Lunch' })
+  })
+
+  it('accepts a quoted comma amount in a semicolon-separated file', () => {
+    const { rows } = parse('date;amount;title\n2026-06-01;"1,250.00";Rent')
+    expect(rows[0]?.input).toMatchObject({ amount: 125000, title: 'Rent' })
+  })
+
+  it('accepts "Description" as a synonym for the title column', () => {
+    const { rows } = parse('date,amount,Description\n2026-06-01,5,Coffee')
+    expect(rows[0]?.input).toMatchObject({ title: 'Coffee' })
+  })
+
+  it('prefers the actual title column over Description when both are present', () => {
+    const { rows } = parse('date,amount,title,Description\n2026-06-01,5,Coffee,Something else')
+    expect(rows[0]?.input).toMatchObject({ title: 'Coffee' })
+  })
+
+  it('parses amounts with currency symbols and thousands separators', () => {
+    const { rows } = parse('date,amount,title\n2026-06-01,"$1,250.00",Rent\n2026-06-01,€5,Snack')
+    expect(rows[0]?.input?.amount).toBe(125000)
+    expect(rows[1]?.input?.amount).toBe(500)
+  })
+
+  it('parses European-style decimal-comma amounts', () => {
+    const { rows } = parse('date,amount,title\n2026-06-01,"1.250,00",Rent\n2026-06-01,"5,00",Snack')
+    expect(rows[0]?.input?.amount).toBe(125000)
+    expect(rows[1]?.input?.amount).toBe(500)
+  })
+
+  it("reports \"Amount isn't a number\" for text that can't be parsed at all", () => {
+    const { rows } = parse('date,amount,title\n2026-06-01,not-a-number,Coffee')
+    expect(rows[0]?.errors).toEqual(["Amount isn't a number"])
+  })
 })
 
 describe('markDuplicates', () => {
