@@ -6,6 +6,7 @@ import { getDaysInMonth } from 'date-fns'
 import { defaultBudgetMinor } from '@/constants/currencies'
 import { CurrencySelect } from '@/molecules/CurrencySelect'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
+import { floorAmount } from '@/shared/lib/amount'
 import { amountProblem, currencySymbol, formatMoney, hasThreeDecimals, toMinor } from '@/shared/lib/money'
 import { scheduleSync } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
@@ -33,7 +34,7 @@ export default function BudgetSetupPage() {
   const problem = amountProblem(minor)
   const symbol = currencySymbol(currency)
   const startWith = defaultBudgetMinor(currency)
-  const perDay = minor > 0 ? Math.floor(minor / getDaysInMonth(new Date())) : 0
+  const perDay = minor > 0 ? floorAmount(minor / getDaysInMonth(new Date()), currency) : 0
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()

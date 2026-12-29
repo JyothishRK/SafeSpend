@@ -14,6 +14,10 @@ export const tidy = (amount: number) => (Number.isInteger(amount) ? amount : Mat
 
 export const sumOf = (amounts: number[]) => tidy(amounts.reduce((sum, amount) => sum + amount, 0))
 
+/** Rounds down to the smallest coin of a currency. */
+export const floorAmount = (amount: number, currency: string) =>
+  hasThreeDecimals(currency) ? Math.floor(tidy(amount * 10)) / 10 : Math.floor(amount)
+
 /** As the API sends and takes it. Whoever changes `amount` alone makes `thousandths` disagree, and it is then ignored. */
 export interface WireAmount {
   amount: number

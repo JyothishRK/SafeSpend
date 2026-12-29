@@ -231,6 +231,7 @@ export function ExpenseFormSheet() {
       useDataStore.getState().expenses,
       useDataStore.getState().budgets[monthKey(now)]?.amount,
       now,
+      currency,
     )
     toast(
       summary.status === 'over'

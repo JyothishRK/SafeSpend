@@ -87,7 +87,7 @@ export async function getOverview(userId: string, zone: string, now = new Date()
     ...base,
     budget: major(budget),
     safe_left_today: major(Math.max(0, safeToday - spentToday)),
-    left_this_month: major(budget - spentMonth),
+    left_this_month: major(tidy(budget - spentMonth)),
     saved_so_far: major(floorAmount(budget / days, currency) * (date - 1) - before),
   }
 }
