@@ -16,10 +16,10 @@
 <p align="center">
   <a href="https://safespend-1.onrender.com"><strong>Open the app</strong></a> ·
   <a href="https://safespend-1.onrender.com/connect.html"><strong>Claude guide</strong></a> ·
-  <a href="docs/media/safespend-promo.mp4"><strong>Watch with sound (45 s)</strong></a>
+  <a href="public/landing/safespend.mp4"><strong>Watch with sound (45 s)</strong></a>
 </p>
 
-<a href="docs/media/safespend-promo.mp4"><img src="docs/media/preview.gif" width="100%" alt="A month of spending becomes one number, 85 dollars safe to spend today. Then someone tells Claude to add lunch and the bus, and the number and the app update."></a>
+<a href="public/landing/safespend.mp4"><img src="docs/media/preview.gif" width="100%" alt="A month of spending becomes one number, 85 dollars safe to spend today. Then someone tells Claude to add lunch and the bus, and the number and the app update."></a>
 
 ## Your month, in one number
 
