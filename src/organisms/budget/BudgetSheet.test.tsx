@@ -26,8 +26,8 @@ describe('BudgetSheet', () => {
   it('refuses an amount that the server cannot store', async () => {
     const user = userEvent.setup()
     render(<BudgetSheet open onOpenChange={vi.fn()} />)
-    await user.type(screen.getByRole('spinbutton'), '25000000')
-    expect(screen.getByRole('alert')).toHaveTextContent('Amount must be 21,474,836 or less')
+    await user.type(screen.getByRole('spinbutton'), '10000000001')
+    expect(screen.getByRole('alert')).toHaveTextContent('Amount must be 10,000,000,000 or less')
     expect(screen.getByRole('button', { name: 'Save budget' })).toBeDisabled()
   })
 

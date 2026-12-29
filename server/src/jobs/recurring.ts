@@ -56,7 +56,7 @@ export async function processRecurringRules(): Promise<number> {
  * edit from an offline device can put a rule back to a date that is already recorded.
  * A rule whose category is gone goes to "Others", or is paused without one.
  */
-async function runRule(rule: RecurringRule, timeZone: string): Promise<boolean> {
+async function runRule(rule: Omit<RecurringRule, 'amount'> & { amount: number }, timeZone: string): Promise<boolean> {
   // Only if nobody changed the rule since it was read. Otherwise it is still due, and the next page reads it again.
   const change = (data: Prisma.RecurringRuleUpdateManyMutationInput) =>
     prisma.recurringRule.updateMany({ where: { id: rule.id, nextRunAt: rule.nextRunAt, updatedAt: rule.updatedAt }, data })

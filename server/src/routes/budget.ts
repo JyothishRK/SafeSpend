@@ -55,7 +55,7 @@ budgetRouter.get('/history', async (req, res) => {
         where: { userId: req.userId, deletedAt: null, occurredAt: { gte: start, lte: end } },
         _sum: { amount: true },
       })
-      const spent = agg._sum.amount ?? 0
+      const spent = Number(agg._sum.amount ?? 0)
       return { month: b.month, amount: b.amount, spent, delta: b.amount - spent }
     }),
   )

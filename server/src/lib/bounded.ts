@@ -8,13 +8,16 @@ export function boundedArray<T extends z.ZodType>(item: T, max: number, message 
   return z.array(z.unknown()).max(max, message).pipe(z.array(item))
 }
 
-/** The database column is a signed 32-bit integer. */
-export const MAX_MINOR = 2_147_483_647
+/**
+ * Ten billion in main units: a good monthly income in any currency. A number holds sums exactly up to 2^53,
+ * which is 9,000 amounts of this size.
+ */
+export const MAX_MINOR = 1_000_000_000_000
 export const amountMinor = z
   .number()
   .int()
   .positive('Amount must be greater than 0')
-  .max(MAX_MINOR, 'Amount must be 21,474,836.47 or less')
+  .max(MAX_MINOR, 'Amount must be 10,000,000,000 or less')
 /** When a rule is next due. The hourly job counts on from here, so it cannot start centuries ago. */
 export const dueAt = z
   .string()
