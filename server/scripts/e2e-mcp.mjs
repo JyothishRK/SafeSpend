@@ -62,6 +62,22 @@ for (const [path, type] of [['/favicon.ico', 'image/x-icon'], ['/favicon.svg', '
 }
 step('sign-in page is safe, needs PKCE and the right password')
 
+// Documentation, policies and the reset form are at the connector's own address, and lead nowhere else
+for (const path of ['/connect.html', '/support.html', '/privacy.html', '/terms.html', '/forgot-password']) {
+  const r = await fetch(BASE + path)
+  const text = await r.text()
+  assert.ok(r.status === 200 && r.headers.get('content-type').startsWith('text/html'), path)
+  assert.doesNotMatch(text, /\{\{|undefined|localhost:5173/, path)
+}
+assert.ok((await (await fetch(`${BASE}/connect.html`)).text()).includes(`${BASE}/mcp`))
+assert.match((await fetch(`${BASE}/pages.css`)).headers.get('content-type'), /text\/css/)
+for (const [, href] of html.matchAll(/href="([^"]+)"/g)) assert.ok(href.startsWith('/'), href)
+const reset = (email) => formPost(`${BASE}/forgot-password`, { email })
+const [known, unknown] = [await (await reset(me.email)).text(), await (await reset(`nobody-${randomUUID()}@test.local`)).text()]
+assert.ok(known === unknown && known.includes('Check your email'), 'does not tell who has an account')
+assert.equal((await reset('not an email')).status, 400)
+step('serves its pages and the reset form from the same address')
+
 async function getCode(user, challenge) {
   const r = await formPost(as.authorization_endpoint, { ...params(challenge), action: 'allow', email: user.email, password })
   assert.equal(r.status, 303)

@@ -6,7 +6,7 @@ below follow the portal. Rules: [submission](https://claude.com/docs/connectors/
 
 ## Before submitting
 
-- [x] `site/owner.json` holds the public name and support address.
+- [x] `server/pages/owner.json` holds the public name and support address.
 - [ ] Decide on a domain. Everyone must reconnect if the connector's address changes later. With one, set `API_PUBLIC_URL`, `APP_URL`, `CORS_ORIGIN` and `VITE_API_URL`.
 - [ ] Use a server that does not sleep. A free Render instance takes up to a minute to wake, and a connection may fail meanwhile. Until then an UptimeRobot monitor asks for `/health` every 5 minutes.
 - [ ] Set up [reset mail](07-RESET-MAIL.md), so that people can reset a password.
@@ -30,10 +30,10 @@ They sync from the server: 5 read-only, 3 that add, 4 that change or delete. Eac
 | Name | SafeSpend |
 | One-liner | Track your spending by telling Claude, and see what is safe to spend today. |
 | Categories | Finance, Productivity (choose the nearest that the portal offers) |
-| Documentation | `https://<web-host>/connect.html` |
-| Privacy policy | `https://<web-host>/privacy.html` |
-| Support | the address in `site/owner.json` |
-| Icon | `public/pwa-512.png` |
+| Documentation | `https://<api-host>/connect.html` |
+| Privacy policy | `https://<api-host>/privacy.html` |
+| Support | `https://<api-host>/support.html` |
+| Icon | `https://<api-host>/icon.png` |
 | Slug | `safespend` (permanent) |
 
 Description:
@@ -60,7 +60,9 @@ Needed first: a free SafeSpend account, which can be created while connecting. R
 
 ## 5. Company
 
-Name, website and a contact for review updates: the owner's.
+Name and a contact for review updates: the owner's. Website: `https://<api-host>`.
+
+Use the API's address for every link. The automatic check may take a second address for someone else's.
 
 ## 6. Authentication
 

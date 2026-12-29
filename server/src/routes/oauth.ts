@@ -20,7 +20,7 @@ import { prisma } from '../lib/prisma.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
 import * as limits from '../middleware/limits.js'
-import { createUser, registerSchema } from './auth.js'
+import { createUser, registerSchema, requestPasswordReset } from './auth.js'
 
 export const MCP_URL = `${env.publicUrl}/mcp`
 export const RESOURCE_METADATA_URL = `${env.publicUrl}/.well-known/oauth-protected-resource/mcp`
@@ -219,6 +219,37 @@ async function signUp(req: Request, res: Response) {
   })
 }
 
+// ---------- Forgotten password ----------
+// The mail's link opens the web app, where the new password is set.
+const forgotForm = (error = '') => `<div class="card plain"><h1>Forgot your password?</h1>
+<p>Enter your email, and we'll send you a link to choose a new one.</p>
+${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
+<form method="post" action="/forgot-password"><label for="email">Email</label><input id="email" name="email" type="email" inputmode="email" autocapitalize="none" autocomplete="username" required>
+<button>Send reset link</button></form></div>`
+
+oauthRouter.get('/forgot-password', limits.oauthPages, (_req, res) => {
+  sendPage(res, 200, forgotForm(), 'Forgot password')
+})
+
+oauthRouter.post('/forgot-password', limits.oauthPages, form, async (req, res) => {
+  try {
+    limits.resetRequests(req, res, () => {})
+    await requestPasswordReset(req.body ?? {})
+  } catch (err) {
+    if (!(err instanceof HttpError) && !(err instanceof z.ZodError)) throw err
+    const [status, message] = err instanceof HttpError ? [err.status, err.message] : [400, 'Enter a valid email address']
+    sendPage(res, status, forgotForm(message), 'Forgot password')
+    return
+  }
+  // The same for every email, so that it does not tell who has an account.
+  sendPage(
+    res,
+    200,
+    '<div class="card plain"><h1>Check your email</h1><p>If that email has an account, a reset link is on its way. It works for 1 hour. After you choose a new password, go back to Claude and connect again.</p></div>',
+    'Check your email',
+  )
+})
+
 // ---------- Tokens ----------
 function newRefreshToken(userId: string, familyId: string) {
   const { token } = newOpaqueToken()
@@ -355,7 +386,6 @@ function accountForm(
   const host = new URL(p.redirect_uri).host
   const app = isLoopback(p.redirect_uri) ? 'an app on this computer' : 'Claude'
   const signup = screen === 'signup'
-  const site = esc(env.appUrl)
   return `<div class="card">
 <section class="form">
 <div class="link"><span class="logo">${ICON_SVG}</span><span class="dots" aria-hidden="true"></span><span class="host">${esc(host)}</span></div>
@@ -366,7 +396,7 @@ ${error ? `<p class="error" role="alert">${esc(error)}</p>` : ''}
 <form method="post" action="/oauth/authorize">${hidden}
 ${signup ? `<label for="name">Name</label><input id="name" name="name" autocomplete="name" required minlength="2" maxlength="80" value="${was('name')}">` : ''}
 <label for="email">Email</label><input id="email" name="email" type="email" inputmode="email" autocapitalize="none" autocomplete="${signup ? 'email' : 'username'}" required value="${was('email')}">
-<div class="row"><label for="password">Password</label>${signup ? '<span id="hint">At least 8 characters</span>' : canSendMail() ? `<a href="${site}/forgot-password" target="_blank" rel="noopener">Forgot password?</a>` : ''}</div>
+<div class="row"><label for="password">Password</label>${signup ? '<span id="hint">At least 8 characters</span>' : canSendMail() ? `<a href="/forgot-password" target="_blank" rel="noopener">Forgot password?</a>` : ''}</div>
 <input id="password" name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required${signup ? ' minlength="8" aria-describedby="hint"' : ''}>
 <button name="action" value="${signup ? 'signup' : 'allow'}">${signup ? 'Create account and connect' : 'Sign in and connect'}</button>
 <button name="action" value="deny" class="quiet" formnovalidate>Cancel</button>
@@ -382,7 +412,7 @@ ${signup ? `<label for="name">Name</label><input id="name" name="name" autocompl
 <p>Sign it out at any time in SafeSpend, under Profile.</p>
 </aside>
 </div>
-<footer>${signup ? 'By creating an account you agree to the' : ''} <a href="${site}/terms.html" target="_blank" rel="noopener">${signup ? 'terms' : 'Terms'}</a> ${signup ? 'and the' : '·'} <a href="${site}/privacy.html" target="_blank" rel="noopener">${signup ? 'privacy policy' : 'Privacy policy'}</a></footer>`
+<footer>${signup ? 'By creating an account you agree to the' : ''} <a href="/terms.html" target="_blank" rel="noopener">${signup ? 'terms' : 'Terms'}</a> ${signup ? 'and the' : '·'} <a href="/privacy.html" target="_blank" rel="noopener">${signup ? 'privacy policy' : 'Privacy policy'}</a></footer>`
 }
 
 const mark = (path: string) =>
@@ -412,7 +442,7 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--main);outline-offse
 @media(min-width:860px){main:has(aside){max-width:920px}.card:has(aside){display:grid;grid-template-columns:1.12fr 1fr}.form{padding:40px}aside{padding:40px;display:flex;flex-direction:column}.today{display:block;margin-bottom:auto;padding-bottom:32px}.today small{font-size:14px;color:var(--side-dim)}.today b{display:block;margin-top:6px;font-size:68px;line-height:1;letter-spacing:-.05em;font-weight:700}.today span{display:block;margin-top:8px;font-size:18px;font-weight:500;color:var(--side-dim)}.bars{display:flex;align-items:flex-end;gap:5px;height:72px;margin-top:22px}.bars i{flex:1;border-radius:4px;background:var(--bar)}.bars .now{background:var(--side-ink)}.bars .next{background:var(--next)}}
 @media(prefers-reduced-motion:reduce){button:active{transform:none}}`
 
-function sendPage(res: Response, status: number, body: string) {
+function sendPage(res: Response, status: number, body: string, title = 'Connect SafeSpend') {
   noStore(res)
   res.set({
     // No form-action: browsers apply it to every redirect after the form, and Claude's callback may go on
@@ -425,6 +455,6 @@ function sendPage(res: Response, status: number, body: string) {
     .status(status)
     .type('html')
     .send(
-      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect SafeSpend</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>${STYLE}</style></head><body><main>${body}</main></body></html>`,
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><link rel="icon" type="image/svg+xml" href="/favicon.svg"><style>${STYLE}</style></head><body><main>${body}</main></body></html>`,
     )
 }

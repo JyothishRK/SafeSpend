@@ -305,8 +305,9 @@ authRouter.post('/logout', async (req, res) => {
   res.status(204).end()
 })
 
-authRouter.post('/forgot-password', limits.resetRequests, async (req, res) => {
-  const { email } = z.object({ email: credentials.email }).parse(req.body)
+/** Mails a reset link if the email has an account. Used here and by the connector's own page. */
+export async function requestPasswordReset(body: unknown) {
+  const { email } = z.object({ email: credentials.email }).parse(body)
   // Said plainly to everyone, whether or not the email has an account: no link would ever come.
   if (env.isProd && !canSendMail()) {
     throw new HttpError('UNAVAILABLE', "Password reset by email isn't available yet")
@@ -334,6 +335,10 @@ authRouter.post('/forgot-password', limits.resetRequests, async (req, res) => {
       console.log(`[mail] Password reset for ${email}: ${link}`)
     }
   }
+}
+
+authRouter.post('/forgot-password', limits.resetRequests, async (req, res) => {
+  await requestPasswordReset(req.body)
   // Always 202 — no account enumeration
   res.status(202).json({ data: { message: 'If that email is registered, a reset link was sent' } })
 })
