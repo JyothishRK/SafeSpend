@@ -47,6 +47,18 @@ export async function subscribeToPush(): Promise<SubscribeResult> {
   }
 }
 
+/** Whether this browser currently holds an active Web Push subscription. */
+export async function hasActivePushSubscription(): Promise<boolean> {
+  if (!('serviceWorker' in navigator)) return false
+  try {
+    const reg = await navigator.serviceWorker.getRegistration()
+    const sub = await reg?.pushManager.getSubscription()
+    return Boolean(sub)
+  } catch {
+    return false
+  }
+}
+
 export type UnsubscribeResult =
   | { ok: true }
   | { ok: false; reason: 'unsupported' | 'local-only' }
