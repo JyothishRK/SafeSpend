@@ -30,7 +30,7 @@ export function VideoSection() {
               // A refused start leaves the player's own controls to press.
               video.current?.play()?.catch(() => {})
             }}
-            className="absolute inset-0 grid place-items-center rounded-[inherit] outline-none focus-visible:ring-4 focus-visible:ring-ring focus-visible:ring-inset"
+            className="absolute inset-0 grid place-items-center rounded-[inherit] outline-none focus-visible:ring-4 focus-visible:ring-[#0b7468] focus-visible:ring-inset"
           >
             <span className="grid size-[clamp(64px,8vw,112px)] place-items-center rounded-full bg-[#0b7468] shadow-[0_12px_40px_#0a201c4d]">
               <svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true" className="ml-[6%] w-[44%]">

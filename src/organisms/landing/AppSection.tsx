@@ -2,13 +2,13 @@ import { CURRENCY_COUNT } from '@/constants/currencies'
 import { Band, Heading, Lead, Phone } from './parts'
 
 const FEATURES = [
-  { title: 'Works offline', text: 'Log without a connection. It syncs later.' },
+  { title: 'Works offline', text: 'Log without a connection. With an account, it syncs later.' },
   { title: 'Handles the bills', text: 'Rent and subscriptions add themselves on their date.' },
   {
     title: 'Speaks your currency',
     text: `Starts in the one used where you are, with ${CURRENCY_COUNT} to choose from.`,
   },
-  { title: 'Warns you in time', text: 'Reminders and budget alerts, if you turn them on.' },
+  { title: 'Warns you in time', text: 'With an account, get reminders and budget alerts, if you turn them on.' },
 ]
 
 const frame = 'rounded-t-[clamp(28px,3.4vw,44px)] border-[7px] border-b-0'

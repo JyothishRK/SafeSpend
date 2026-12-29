@@ -13,11 +13,11 @@ const ANSWERS = [
   { q: 'Do I need Claude?', a: 'No. You can log everything in the app. Claude is a faster way to do it.' },
   {
     q: 'Who sees my spending?',
-    a: 'There are no ads and no trackers, and your data is never sold. Claude sees it only if you connect it.',
+    a: 'There are no ads and no trackers, and your data is never sold. With an account, it is stored on our hosting providers\u2019 servers; Claude sees it only if you connect it.',
   },
   {
     q: 'Can I leave with my data?',
-    a: 'Yes. Export it as CSV, Excel or PDF, or delete your account and everything in it from the app.',
+    a: 'Yes. Export it as CSV, or with an account also as Excel or PDF, or delete your account and everything in it from the app.',
   },
 ]
 

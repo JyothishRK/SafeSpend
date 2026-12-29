@@ -45,6 +45,7 @@ function ConnectorAddress() {
     try {
       await navigator.clipboard.writeText(CONNECTOR)
       setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
     } catch {
       // No permission to copy: select the address, so that one more tap or key press copies it.
       if (address.current) window.getSelection()?.selectAllChildren(address.current)
@@ -120,7 +121,7 @@ export function ClaudeSection() {
         </div>
         <div
           aria-live="polite"
-          className="flex min-h-[372px] flex-col gap-3.5 text-[clamp(20px,1.9vw,25px)] leading-[1.38] tracking-[-0.01em]"
+          className="flex min-h-[430px] flex-col gap-3.5 text-[clamp(20px,1.9vw,25px)] leading-[1.38] tracking-[-0.01em]"
         >
           <p className="max-w-[88%] self-end rounded-[28px] rounded-br-lg bg-[#0b7468] px-[26px] py-5">
             <span className="sr-only">You: </span>

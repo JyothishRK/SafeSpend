@@ -27,7 +27,7 @@ export function Hero({ onStart, launched }: { onStart: () => void; launched: boo
           <img src="/favicon.svg" alt="" width={38} height={38} className="rounded-[10px] ring-[1.5px] ring-white" />
           SafeSpend
         </span>
-        <a href="#claude" className={navLink}>
+        <a href="#claude" className={cn(navLink, 'max-[420px]:hidden')}>
           With Claude
         </a>
         <Link to="/login" className={navLink}>
