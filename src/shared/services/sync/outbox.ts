@@ -7,6 +7,7 @@
  * it is dormant — the queue simply accumulates until an account exists.
  */
 import { isApiEnabled } from '@/shared/services/api/client'
+import { isMaintenance, subscribeMaintenance } from '@/shared/services/maintenance'
 import { syncApi } from '@/shared/services/api/endpoints'
 import { pushSettings } from '@/shared/services/sync/settings'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
@@ -122,7 +123,7 @@ let debounceTimer: ReturnType<typeof setTimeout> | null = null
  * LWW-merge server rows into the local store.
  */
 export async function syncWithServer(): Promise<void> {
-  if (!isApiEnabled || status.syncing || !navigator.onLine) return
+  if (!isApiEnabled || status.syncing || !navigator.onLine || isMaintenance()) return
   if (useAuthStore.getState().mode !== 'authenticated') return
 
   setSyncStatus({ syncing: true })
@@ -186,6 +187,7 @@ export function initSync() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void syncWithServer()
   })
+  subscribeMaintenance(() => void syncWithServer())
   useAuthStore.subscribe((s, prev) => {
     if (s.mode === 'authenticated' && prev.mode !== 'authenticated') void syncWithServer()
   })

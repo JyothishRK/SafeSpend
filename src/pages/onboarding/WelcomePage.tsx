@@ -9,7 +9,7 @@ import { LandingFooter } from '@/organisms/landing/LandingFooter'
 import { LaunchBand } from '@/organisms/landing/LaunchBand'
 import { TomorrowSlider } from '@/organisms/landing/TomorrowSlider'
 import { VideoSection } from '@/organisms/landing/VideoSection'
-import { startAsGuest } from '@/shared/services/sync/identity'
+import { confirmUnsavedLoss, startAsGuest } from '@/shared/services/sync/identity'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 
 /** The landing page: what anyone sees who is neither signed in nor a guest yet. */
@@ -24,12 +24,7 @@ export default function WelcomePage() {
   if (mode !== 'anonymous') return <Navigate to="/" replace />
 
   const start = () => {
-    const started = startAsGuest((n) =>
-      window.confirm(
-        `${n} ${n === 1 ? 'change' : 'changes'} from the last account on this device were not saved online yet. Continue as a guest and delete them?`,
-      ),
-    )
-    if (started) navigate('/setup')
+    if (startAsGuest(confirmUnsavedLoss)) navigate('/setup')
   }
 
   return (

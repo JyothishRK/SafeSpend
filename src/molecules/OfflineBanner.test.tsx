@@ -1,9 +1,11 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { OfflineBanner } from './OfflineBanner'
+import { useMaintenance } from '@/molecules/useMaintenance'
 import { useOnlineStatus } from '@/molecules/useOnlineStatus'
 import { useServerWaking } from '@/molecules/useServerWaking'
 
+vi.mock('@/molecules/useMaintenance')
 vi.mock('@/molecules/useOnlineStatus')
 vi.mock('@/molecules/useServerWaking')
 
@@ -34,6 +36,15 @@ describe('OfflineBanner', () => {
     vi.mocked(useServerWaking).mockReturnValue(true)
     render(<OfflineBanner />)
     expect(screen.getByText(/you're offline/i)).toBeInTheDocument()
+    expect(screen.queryByText(/waking up the server/i)).not.toBeInTheDocument()
+  })
+
+  it('says that changes are kept during maintenance', () => {
+    vi.mocked(useOnlineStatus).mockReturnValue(true)
+    vi.mocked(useServerWaking).mockReturnValue(true)
+    vi.mocked(useMaintenance).mockReturnValue(true)
+    render(<OfflineBanner />)
+    expect(screen.getByText(/maintenance.*saved on this device/i)).toBeInTheDocument()
     expect(screen.queryByText(/waking up the server/i)).not.toBeInTheDocument()
   })
 })

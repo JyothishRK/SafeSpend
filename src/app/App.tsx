@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router-dom'
 import { Toaster } from '@/molecules/Toaster'
 import { monthKey } from '@/shared/lib/dates'
 import { restoreSession } from '@/shared/services/api/client'
+import { watchMaintenance } from '@/shared/services/maintenance'
 import { initSync } from '@/shared/services/sync/outbox'
 import { processDueRecurringRules } from '@/app/recurring/process'
 import { ErrorBoundary } from '@/app/ErrorBoundary'
@@ -55,6 +56,7 @@ export default function App() {
 
   useEffect(() => {
     let cancelled = false
+    const stopMaintenance = watchMaintenance()
     carryBudgetForward()
     const stopWatching = useDataStore.subscribe((s, prev) => {
       if (s.lastSyncAt !== prev.lastSyncAt) confirmCarriedBudget()
@@ -71,6 +73,7 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
+      stopMaintenance()
       stopWatching()
       document.removeEventListener('visibilitychange', onVisible)
     }
