@@ -77,6 +77,10 @@ model Expense {
   recurringRuleId String?
   createdAt       DateTime  @default(now())
   updatedAt     DateTime  @updatedAt // LWW conflict-resolution key
+  /// Server-stamped write time, set explicitly in code (not Prisma's @updatedAt) on every create/update,
+  /// including batch and raw paths. /sync's delta pull filters on this, not updatedAt, since updatedAt is
+  /// client-set and a late-arriving offline edit can carry a timestamp devices already synced past.
+  syncedAt      DateTime  @default(now())
   deletedAt     DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -84,6 +88,7 @@ model Expense {
   @@index([userId, occurredAt])
   @@index([userId, categoryId, occurredAt])
   @@index([userId, updatedAt])
+  @@index([userId, syncedAt])
 }
 
 model Budget {
@@ -136,12 +141,15 @@ model RecurringRule {
   active        Boolean   @default(true)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  /// See Expense.syncedAt — same server-stamped write time, same reason.
+  syncedAt      DateTime  @default(now())
   deletedAt     DateTime?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, active, nextRunAt])
   @@index([userId, updatedAt])
+  @@index([userId, syncedAt])
 }
 
 model RefreshToken {

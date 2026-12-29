@@ -1,6 +1,16 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, boundedArray, dueAt, idText, MAX_MINOR, styleText, uuidText } from '../lib/bounded.js'
+import {
+  amountMinor,
+  boundedArray,
+  CONTROL_CHARS_MESSAGE,
+  dueAt,
+  idText,
+  MAX_MINOR,
+  noControlChars,
+  styleText,
+  uuidText,
+} from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { prisma } from '../lib/prisma.js'
@@ -9,19 +19,22 @@ import { dayOfMonthAt } from '../lib/recurring.js'
 import { settingsOf } from '../lib/settings.js'
 import { requireAuth } from '../middleware/auth.js'
 
+/** A clock a few seconds (or minutes) fast shouldn't block a sync; a day ahead still should. */
+const FUTURE_SLACK_MS = 10 * 60_000
+
 export const expenseBody = z.object({
   id: uuidText,
   amount: amountMinor,
-  title: z.string().trim().min(1).max(120),
-  note: z.string().max(500).nullish(),
+  title: z.string().trim().min(1).max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE),
+  note: z.string().max(500).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   categoryId: idText,
   occurredAt: z
     .string()
     .datetime()
-    .refine((v) => new Date(v) <= new Date(), "Future dates aren't allowed"),
+    .refine((v) => new Date(v).getTime() <= Date.now() + FUTURE_SLACK_MS, "Future dates aren't allowed"),
   paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
-  merchant: z.string().max(120).nullish(),
-  location: z.string().max(120).nullish(),
+  merchant: z.string().max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
+  location: z.string().max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   isRecurring: z.boolean().default(false),
   recurringRuleId: idText.nullish(),
   createdAt: z.string().datetime().optional(),
@@ -65,6 +78,8 @@ export function toRow(userId: string, e: z.infer<typeof expenseBody>) {
     location: e.location ?? null,
     isRecurring: e.isRecurring,
     recurringRuleId: e.recurringRuleId ?? null,
+    // Server-stamped write time for /sync's delta pull — never the client's.
+    syncedAt: new Date(),
     // Keep the client's edit timestamp so LWW compares like for like on replay.
     ...(e.updatedAt && { updatedAt: new Date(e.updatedAt) }),
   }
@@ -145,7 +160,7 @@ export const batchSchema = z.object({
 
 const categoryPayload = z.object({
   id: idText,
-  name: z.string().trim().min(1).max(24),
+  name: z.string().trim().min(1).max(24).refine(noControlChars, CONTROL_CHARS_MESSAGE),
   icon: styleText,
   color: styleText,
   isDefault: z.boolean().optional(),
@@ -160,11 +175,11 @@ const budgetPayload = z.object({
 const recurringPayload = z.object({
   id: uuidText,
   amount: amountMinor,
-  title: z.string().trim().min(1).max(120),
-  note: z.string().max(500).nullish(),
+  title: z.string().trim().min(1).max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE),
+  note: z.string().max(500).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   categoryId: idText,
   paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
-  merchant: z.string().max(120).nullish(),
+  merchant: z.string().max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   frequency: z.enum(['daily', 'weekly', 'monthly']),
   interval: z.number().int().min(1).max(12).default(1),
   dayOfWeek: z.number().int().min(0).max(6).nullish(),
@@ -196,6 +211,7 @@ async function toRuleRow(userId: string, r: z.infer<typeof recurringPayload>) {
     nextRunAt,
     lastRunAt: r.lastRunAt ? new Date(r.lastRunAt) : null,
     active: r.active,
+    syncedAt: new Date(),
     ...(r.updatedAt && { updatedAt: new Date(r.updatedAt) }),
   }
 }
@@ -295,7 +311,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
           const { id } = z.object({ id: z.string() }).parse(op.payload)
           await prisma.expense.updateMany({
             where: { id, userId },
-            data: { deletedAt: new Date() },
+            data: { deletedAt: new Date(), syncedAt: new Date() },
           })
           const known = expById.get(id)
           if (known && known.userId === userId) known.updatedAt = new Date()
@@ -327,7 +343,7 @@ export async function applyBatch(userId: string, operations: BatchOp[]): Promise
             const { id } = z.object({ id: z.string() }).parse(op.payload)
             await prisma.recurringRule.updateMany({
               where: { id, userId },
-              data: { deletedAt: new Date(), active: false },
+              data: { deletedAt: new Date(), active: false, syncedAt: new Date() },
             })
           } else {
             const r = recurringPayload.parse(op.payload)
@@ -395,7 +411,7 @@ expensesRouter.delete('/:id', async (req, res) => {
   if (!existing || existing.userId !== req.userId || existing.deletedAt) {
     throw new HttpError('NOT_FOUND', 'Expense not found')
   }
-  await prisma.expense.update({ where: { id: existing.id }, data: { deletedAt: new Date() } })
+  await prisma.expense.update({ where: { id: existing.id }, data: { deletedAt: new Date(), syncedAt: new Date() } })
   res.status(204).end()
 })
 
@@ -422,11 +438,11 @@ export async function softDeleteCategory(userId: string, id: string, reassignTo?
     })
     await tx.expense.updateMany({
       where: { userId, categoryId: id },
-      data: { categoryId: target, updatedAt: new Date() },
+      data: { categoryId: target, updatedAt: new Date(), syncedAt: new Date() },
     })
     await tx.recurringRule.updateMany({
       where: { userId, categoryId: id },
-      data: { categoryId: target, updatedAt: new Date() },
+      data: { categoryId: target, updatedAt: new Date(), syncedAt: new Date() },
     })
     await tx.category.updateMany({ where: { userId, id }, data: { deletedAt: new Date() } })
   })

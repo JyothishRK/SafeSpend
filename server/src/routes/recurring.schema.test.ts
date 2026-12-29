@@ -15,4 +15,15 @@ describe('recurring rule input', () => {
   it('leaves the interval alone when an edit does not name it', () => {
     expect(rulePatch.parse({ title: 'New rent' })).toEqual({ title: 'New rent' })
   })
+
+  it('rejects a control character in the title', () => {
+    const rule = {
+      amount: 100,
+      title: 'Rent\u0000',
+      categoryId: 'bills',
+      paymentMethod: 'upi',
+      frequency: 'monthly',
+    }
+    expect(ruleBody.safeParse(rule).success).toBe(false)
+  })
 })

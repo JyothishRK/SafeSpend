@@ -27,3 +27,12 @@ export const dueAt = z
 export const uuidText = z.guid()
 export const idText = z.string().min(1).max(64)
 export const styleText = z.string().max(40)
+
+/**
+ * C0/C1 control bytes and DEL (tab/newline/CR excepted, for multi-line notes). Postgres's text columns
+ * reject a bare NUL outright, and a whole batch create failed on a DB error from just one such row — this
+ * catches it per field instead, so one bad item is rejected on its own rather than jamming its neighbours.
+ */
+const CONTROL_CHARS = /[\x00-\x08\x0B\x0C\x0E-\x1F\x7F-\x9F]/
+export const noControlChars = (v: string) => !CONTROL_CHARS.test(v)
+export const CONTROL_CHARS_MESSAGE = 'Contains control characters'

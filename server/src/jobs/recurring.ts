@@ -59,7 +59,10 @@ export async function processRecurringRules(): Promise<number> {
 async function runRule(rule: Omit<RecurringRule, 'amount'> & { amount: number }, timeZone: string): Promise<boolean> {
   // Only if nobody changed the rule since it was read. Otherwise it is still due, and the next page reads it again.
   const change = (data: Prisma.RecurringRuleUpdateManyMutationInput) =>
-    prisma.recurringRule.updateMany({ where: { id: rule.id, nextRunAt: rule.nextRunAt, updatedAt: rule.updatedAt }, data })
+    prisma.recurringRule.updateMany({
+      where: { id: rule.id, nextRunAt: rule.nextRunAt, updatedAt: rule.updatedAt },
+      data: { ...data, syncedAt: new Date() },
+    })
 
   const cat = await prisma.category.findUnique({
     where: { userId_id: { userId: rule.userId, id: rule.categoryId } },
@@ -110,6 +113,7 @@ async function runRule(rule: Omit<RecurringRule, 'amount'> & { amount: number },
         merchant: rule.merchant,
         isRecurring: true,
         recurringRuleId: rule.id,
+        syncedAt: new Date(),
       }],
       skipDuplicates: true,
     }),

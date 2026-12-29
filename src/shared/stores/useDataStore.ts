@@ -77,6 +77,21 @@ interface DataState {
 const uuid = () => crypto.randomUUID()
 const nowIso = () => new Date().toISOString()
 
+/**
+ * v0 outbox ops predate `status` — they were all queued, never parked.
+ * v2: the server now stamps sync watermarks with `syncedAt` instead of `updatedAt` (see /sync), so an
+ * install that already synced past some row's old `updatedAt` watermark would otherwise never see it.
+ * Clearing `lastSyncAt` forces exactly one full pull on upgrade to pick up anything missed this way.
+ */
+export function migrateDataStore(persisted: unknown, version: number): DataState {
+  const state = persisted as Partial<DataState>
+  return {
+    ...state,
+    outbox: (state.outbox ?? []).map((o) => ({ ...o, status: o.status ?? 'pending' })),
+    lastSyncAt: version < 2 ? null : (state.lastSyncAt ?? null),
+  } as DataState
+}
+
 function op(entity: OutboxOp['entity'], kind: OutboxOp['op'], payload: unknown): OutboxOp {
   return { opId: uuid(), entity, op: kind, payload, ts: nowIso(), status: 'pending' }
 }
@@ -379,15 +394,8 @@ export const useDataStore = create<DataState>()(
     }),
     {
       name: 'safespend-data',
-      version: 1,
-      // v0 outbox ops predate `status` — they were all queued, never parked.
-      migrate: (persisted) => {
-        const state = persisted as Partial<DataState>
-        return {
-          ...state,
-          outbox: (state.outbox ?? []).map((o) => ({ ...o, status: o.status ?? 'pending' })),
-        } as DataState
-      },
+      version: 2,
+      migrate: migrateDataStore,
     },
   ),
 )
