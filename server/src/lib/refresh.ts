@@ -4,7 +4,7 @@
  * lock by updating the account before it ends the sign-ins.
  */
 import type { Prisma } from '@prisma/client'
-import { prisma } from './prisma.js'
+import { prisma, type Db } from './prisma.js'
 import { forgetSessions } from './sessions.js'
 
 /** A client that lost the answer may use its old token again this long. */
@@ -13,7 +13,7 @@ const ROTATION_GRACE_MS = 2 * 60_000
 type Family = { userId: string; familyId: string }
 
 type NewToken = Prisma.RefreshTokenUncheckedCreateInput & { tokenHash: string }
-type Tx = Prisma.TransactionClient
+type Tx = Db
 
 const queues = new Map<string, Promise<unknown>>()
 
