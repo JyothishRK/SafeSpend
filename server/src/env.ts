@@ -1,4 +1,5 @@
 import process from 'node:process'
+import { isMaintenance } from './lib/maintenance.js'
 
 // Load .env if present (Node ≥ 20.12). Real env vars take precedence in prod.
 try {
@@ -17,6 +18,8 @@ export const env = {
   port: Number(process.env.PORT ?? 4000),
   nodeEnv: process.env.NODE_ENV ?? 'development',
   isProd: process.env.NODE_ENV === 'production',
+  /** On: the API answers without the database, and says that it will be back (docs/08-MAINTENANCE.md). */
+  maintenance: isMaintenance(process.env.MAINTENANCE),
   corsOrigin: process.env.CORS_ORIGIN ?? 'http://localhost:5173',
   appUrl: (process.env.APP_URL ?? 'http://localhost:5173').replace(/\/+$/, ''),
   /** Render sets RENDER on its services. Only there is Cloudflare's client address header trusted. */

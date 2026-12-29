@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useOutlet, useSearchParams } from 'react-router-dom'
 import { BottomNav } from '@/molecules/BottomNav'
 import { OfflineBanner } from '@/molecules/OfflineBanner'
+import { useMaintenance } from '@/molecules/useMaintenance'
 import { PullToRefresh } from '@/molecules/PullToRefresh'
 import { SyncBadge } from '@/molecules/SyncBadge'
 import { ExpenseDetailsSheet } from '@/organisms/expenses/ExpenseDetailsSheet'
@@ -41,6 +42,7 @@ export default function AppShell() {
   const openExpenseSheet = useUiStore((s) => s.openExpenseSheet)
   const [params, setParams] = useSearchParams()
   const location = useLocation()
+  const maintenance = useMaintenance()
   const reduceMotion = useReducedMotion()
 
   // PWA shortcut: "/?add=1" jumps straight into logging an expense
@@ -70,7 +72,7 @@ export default function AppShell() {
           Not backed up — create an account to keep your data
         </Link>
       )}
-      {isApiEnabled && <SyncBadge />}
+      {isApiEnabled && !maintenance && <SyncBadge />}
       <PullToRefresh onRefresh={refresh} className="flex flex-1 flex-col">
         <main className="flex-1 px-4 pt-4 pb-28">
           <AnimatePresence mode="wait">

@@ -137,6 +137,7 @@ npm run test:e2e:mcp               # needs the API running on an empty test data
 - **[Frontend architecture](docs/03-FRONTEND-ARCHITECTURE.md)**: structure, design system and offline engine
 - **[Claude connector](docs/04-MCP-CONNECTOR.md)**: tools, sign-in and configuration
 - **[Security](docs/05-SECURITY.md)**: rate limits, sessions and data protection
+- **[Maintenance mode](docs/08-MAINTENANCE.md)**: the one switch for an outage, and what it changes
 
 Found a bug or have an idea? [Open an issue](https://github.com/JyothishRK/SafeSpend/issues). To change code, see
 [CONTRIBUTING.md](CONTRIBUTING.md). For a security problem, see [SECURITY.md](SECURITY.md).

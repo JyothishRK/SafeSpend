@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { Skeleton } from '@/atoms/skeleton'
 import AppShell from '@/app/AppShell'
+import { MaintenanceGate } from '@/organisms/maintenance/MaintenanceGate'
 import AuthLayout from '@/templates/AuthLayout'
 
 const DashboardPage = lazy(() => import('@/pages/dashboard/DashboardPage'))
@@ -54,7 +55,7 @@ export const router = createBrowserRouter([
       { path: 'profile', element: page(<ProfilePage />, 'Profile') },
     ],
   },
-  { path: '/welcome', element: page(<WelcomePage />, 'Welcome') },
+  { path: '/welcome', element: page(<MaintenanceGate><WelcomePage /></MaintenanceGate>, 'Welcome') },
   { path: '/setup', element: page(<BudgetSetupPage />, 'Set up your budget') },
   {
     element: <AuthLayout />,

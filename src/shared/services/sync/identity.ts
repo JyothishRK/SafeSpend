@@ -29,6 +29,12 @@ export function startAsGuest(confirmLoss: (unsaved: number) => boolean): boolean
   return true
 }
 
+/** The question for `startAsGuest`, asked the same way wherever a guest can start. */
+export const confirmUnsavedLoss = (unsaved: number) =>
+  window.confirm(
+    `${unsaved} ${unsaved === 1 ? 'change' : 'changes'} from the last account on this device were not saved online yet. Continue as a guest and delete them?`,
+  )
+
 /**
  * Call immediately *before* `setSession`. Returns true when the local ledger
  * was wiped, so callers know a full pull is needed.

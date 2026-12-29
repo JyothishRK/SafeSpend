@@ -1,12 +1,13 @@
 /** The tools and prompts that Claude sees. Names, descriptions and hints follow Claude's connector review criteria. */
 import { randomUUID } from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import { CallToolRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { env } from '../env.js'
 import { MAX_MINOR } from '../lib/bounded.js'
 import { FALLBACK_CATEGORY_ID } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
+import { MAINTENANCE_MESSAGE } from '../lib/maintenance.js'
 import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
 import { isCurrency } from '../lib/currencies.js'
@@ -548,6 +549,10 @@ export function buildServer(userId: string) {
   prompt('daily_check_in', 'Daily check-in', "Log today's spending and see what is left", "Let's do my SafeSpend check-in. Show today's expenses, ask what is missing, add it, and tell me what is still safe to spend today.")
   prompt('monthly_review', 'Monthly review', 'See where the money went this month', 'Review my SafeSpend spending this month: the biggest categories, what changed from the period before, and whether I am on track with my budget.')
 
+  // The tools stay listed, so that Claude keeps the connector and can tell people what is going on.
+  if (env.maintenance) {
+    server.server.setRequestHandler(CallToolRequestSchema, () => problem(`${MAINTENANCE_MESSAGE} Nothing was read, saved or changed. Tell the user, and do not try again right away.`))
+  }
   return server
 }
 
