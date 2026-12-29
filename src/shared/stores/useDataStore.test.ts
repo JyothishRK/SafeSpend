@@ -48,6 +48,24 @@ describe('addExpenses', () => {
   })
 })
 
+describe('a new rule', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('starts after today, also when it is added before 9:00', () => {
+    vi.useFakeTimers({ now: new Date(2026, 6, 15, 8) })
+    const { title, amount, categoryId, paymentMethod } = input('Rent')
+    const firstDates = (['daily', 'weekly', 'monthly'] as const).map((frequency) =>
+      new Date(useDataStore.getState().addRecurringRule({ title, amount, categoryId, paymentMethod, frequency }).nextRunAt),
+    )
+    expect(firstDates).toEqual([new Date(2026, 6, 16, 9), new Date(2026, 6, 22, 9), new Date(2026, 7, 15, 9)])
+
+    const { recurringRules, updateRecurringRule } = useDataStore.getState()
+    const { id } = recurringRules.at(-1)!
+    updateRecurringRule(id, { frequency: 'daily' })
+    expect(new Date(useDataStore.getState().recurringRules.find((r) => r.id === id)!.nextRunAt)).toEqual(new Date(2026, 6, 16, 9))
+  })
+})
+
 describe('a monthly rule', () => {
   afterEach(() => vi.useRealTimers())
 

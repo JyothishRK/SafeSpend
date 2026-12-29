@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
+import { endOfDay, startOfDay } from 'date-fns'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import type { Budget, Category, Expense, OutboxOp, RecurringFrequency, RecurringRule } from '@/types'
 import { initialNextRun } from '@/shared/lib/recurring'
@@ -79,6 +80,9 @@ const nowIso = () => new Date().toISOString()
 function op(entity: OutboxOp['entity'], kind: OutboxOp['op'], payload: unknown): OutboxOp {
   return { opId: uuid(), entity, op: kind, payload, ts: nowIso(), status: 'pending' }
 }
+
+/** The form saves today's expense along with a new rule, so such a rule never starts today, not even before 9:00. */
+const endOfToday = () => endOfDay(new Date())
 
 export const useDataStore = create<DataState>()(
   persist(
@@ -202,7 +206,7 @@ export const useDataStore = create<DataState>()(
           interval,
           // Said outright: worked out from the first date, the 31st would become the 28th in February.
           dayOfMonth: input.frequency === 'monthly' ? new Date().getDate() : undefined,
-          nextRunAt: initialNextRun(input.frequency, interval).toISOString(),
+          nextRunAt: initialNextRun(input.frequency, interval, null, null, endOfToday()).toISOString(),
           active: true,
           createdAt: nowIso(),
           updatedAt: nowIso(),
@@ -222,6 +226,7 @@ export const useDataStore = create<DataState>()(
             const frequency = patch.frequency ?? r.frequency
             const interval = patch.interval ?? r.interval
             const dayOfMonth = r.dayOfMonth ?? (frequency === 'monthly' ? new Date(r.nextRunAt).getDate() : undefined)
+            const addedToday = new Date(r.createdAt) >= startOfDay(new Date())
             const frequencyChanged = frequency !== r.frequency || interval !== r.interval
             return {
               ...r,
@@ -230,7 +235,7 @@ export const useDataStore = create<DataState>()(
               interval,
               dayOfMonth,
               nextRunAt: frequencyChanged
-                ? initialNextRun(frequency, interval, r.dayOfWeek, dayOfMonth).toISOString()
+                ? initialNextRun(frequency, interval, r.dayOfWeek, dayOfMonth, addedToday ? endOfToday() : undefined).toISOString()
                 : r.nextRunAt,
               updatedAt: nowIso(),
             }

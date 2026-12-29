@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { addDays, dayKey, daysInMonthOf, sameTimeOn } from './zonedTime.js'
 
 export type Frequency = 'daily' | 'weekly' | 'monthly'
@@ -54,6 +55,13 @@ export function skipTo(
     at = advanceNextRun(at, frequency, interval * Math.max(1, steps), timeZone, dayOfMonth)
   }
   return at
+}
+
+/** The id of the expense for one occurrence of a rule: always the same one, so that it is recorded only once. */
+export function occurrenceId(ruleId: string, occurredAt: Date): string {
+  const hex = createHash('sha256').update(`${ruleId}|${occurredAt.toISOString()}`).digest('hex')
+  // Version 8 is the UUID version for ids made in a way of one's own.
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`
 }
 
 /** First nextRunAt when creating a rule (starts from today or next occurrence). */
