@@ -1,33 +1,37 @@
-/** Advance a recurring rule's next run date. */
+import { addDays, dayKey, daysInMonthOf, sameTimeOn } from './zonedTime.js'
 
 export type Frequency = 'daily' | 'weekly' | 'monthly'
 
+/** That day of the month, or the last one of a shorter month. */
+const dayInMonth = (month: string, day: number) =>
+  `${month}-${String(Math.min(day, daysInMonthOf(`${month}-01`))).padStart(2, '0')}`
+
+function addMonths(month: string, n: number): string {
+  return new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7)
+}
+
+/**
+ * The next time a rule is due, counted on the person's calendar. By the server's, 9:00 on the 1st in
+ * Sydney is still the month before.
+ */
 export function advanceNextRun(
   from: Date,
   frequency: Frequency,
   interval: number,
-  _dayOfWeek?: number | null,
+  timeZone: string,
   dayOfMonth?: number | null,
 ): Date {
-  const next = new Date(from)
-  if (frequency === 'daily') {
-    next.setDate(next.getDate() + interval)
-    return next
+  const day = dayKey(from, timeZone)
+  if (frequency !== 'monthly') {
+    return sameTimeOn(addDays(day, frequency === 'daily' ? interval : 7 * interval), from, timeZone)
   }
-  if (frequency === 'weekly') {
-    next.setDate(next.getDate() + 7 * interval)
-    return next
+  const target = dayOfMonth ?? +day.slice(8)
+  let month = day.slice(0, 7)
+  // After the person's time zone changes, `from` can be a day off, and so in the month next to the one it was for.
+  for (const near of [addDays(day, -1), addDays(day, 1)]) {
+    if (dayInMonth(near.slice(0, 7), target) === near) month = near.slice(0, 7)
   }
-  // monthly
-  const targetDay = dayOfMonth ?? from.getDate()
-  // setDate(1) first: advancing the month while still on day 29-31 can
-  // overflow into the month after the target if the target month is shorter
-  // (e.g. Jan 31 + 1 month would land on Mar 3, not Feb 28).
-  next.setDate(1)
-  next.setMonth(next.getMonth() + interval)
-  const maxDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()
-  next.setDate(Math.min(targetDay, maxDay))
-  return next
+  return sameTimeOn(dayInMonth(addMonths(month, interval), target), from, timeZone)
 }
 
 /** First nextRunAt when creating a rule (starts from today or next occurrence). */

@@ -79,6 +79,26 @@ describe('currency and time zone', () => {
     expect(settings()).toMatchObject({ currency: 'USD', currencyChanged: false })
   })
 
+  describe('on a device with nothing saved', () => {
+    const start = async (timeZone: string) => {
+      deviceIn(timeZone)
+      vi.resetModules()
+      return (await import('@/shared/stores/useSettingsStore')).useSettingsStore.getState().currency
+    }
+    beforeEach(() => localStorage.clear())
+
+    it('keeps the detected currency when the device moves', async () => {
+      expect(await start('America/New_York')).toBe('USD')
+      expect(await start('Europe/London')).toBe('USD')
+    })
+
+    it('keeps rupees for entries made before currencies were detected', async () => {
+      localStorage.setItem('safespend-data', JSON.stringify({ state: { expenses: [], budgets: { '2026-12': {} } }, version: 1 }))
+      expect(await start('America/New_York')).toBe('INR')
+      expect(await start('America/New_York')).toBe('INR')
+    })
+  })
+
   it('sends on a currency that an earlier version kept to the device', async () => {
     const load = async (currency: string) => {
       localStorage.setItem('safespend-settings', JSON.stringify({ state: { currency }, version: 0 }))

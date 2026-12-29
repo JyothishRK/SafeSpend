@@ -53,6 +53,15 @@ describe('notifications', () => {
     expect(sendPush).toHaveBeenCalledTimes(1)
   })
 
+  it('goes on after a person whose notification fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    prisma.notificationSettings.findMany.mockResolvedValue([person(null, '???'), person(null, 'INR')])
+    vi.setSystemTime('2027-01-19T02:30:00Z') // 8:00 in India
+    await sendMorningDigests()
+    expect(sendPush).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledTimes(1)
+  })
+
   it('uses the default time zone for an account without one', async () => {
     prisma.notificationSettings.findMany.mockResolvedValue([person(null, 'INR')])
     vi.setSystemTime('2027-01-19T14:30:00Z') // 20:00 in India

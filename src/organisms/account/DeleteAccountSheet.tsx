@@ -6,6 +6,7 @@ import { apiErrorMessage } from '@/shared/services/api/client'
 import { meApi } from '@/shared/services/api/endpoints'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
+import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
 import { PasswordField } from './PasswordField'
 
@@ -29,6 +30,7 @@ function DeleteAccountForm() {
     }
     // The account is gone, so nothing of it stays on this device either.
     useDataStore.getState().resetAll()
+    useSettingsStore.getState().forgetAccount()
     useAuthStore.getState().clearLastUserId()
     useAuthStore.getState().logout()
     toast('Your account and its data are deleted', 'success')

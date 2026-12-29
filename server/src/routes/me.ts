@@ -8,9 +8,9 @@ import { prisma } from '../lib/prisma.js'
 import { sendPush } from '../lib/push.js'
 import { pushSubscriptionSchema } from '../lib/pushSubscription.js'
 import { forgetSessions } from '../lib/sessions.js'
+import { isTimeZone } from '../lib/zonedTime.js'
 import { requireAuth } from '../middleware/auth.js'
 import * as limits from '../middleware/limits.js'
-import { deviceTimeZone } from './auth.js'
 
 export const meRouter = Router()
 meRouter.use(requireAuth)
@@ -31,7 +31,7 @@ meRouter.patch('/', async (req, res) => {
       name: z.string().trim().min(2).max(80).optional(),
       avatarUrl: z.string().url().max(500).nullish(),
       currency: z.string().refine(isCurrency, 'Unknown currency').optional(),
-      timeZone: deviceTimeZone,
+      timeZone: z.string().max(64).refine(isTimeZone).optional().catch(undefined),
       theme: z.enum(['system', 'light', 'dark']).optional(),
     })
     .parse(req.body)

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 type Rule = { id: string; userId: string; categoryId: string; nextRunAt: Date; active: boolean; frequency: string; interval: number }
 const db = vi.hoisted(() => ({ rules: [] as Rule[], created: [] as string[], broken: '' }))
 
+vi.mock('../env.js', () => ({ env: { timeZone: 'Asia/Kolkata' } }))
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     recurringRule: {
@@ -11,7 +12,7 @@ vi.mock('../lib/prisma.js', () => ({
           .filter((r) => r.active && r.nextRunAt <= where.nextRunAt.lte && !where.id.notIn.includes(r.id))
           .sort((a, b) => +a.nextRunAt - +b.nextRunAt)
           .slice(0, take)
-          .map((r) => ({ ...r })),
+          .map((r) => ({ ...r, user: { timeZone: null } })),
       update: async ({ where, data }: { where: { id: string }; data: Partial<Rule> }) => Object.assign(db.rules.find((r) => r.id === where.id)!, data),
     },
     category: { findUnique: async ({ where }: { where: { userId_id: { userId: string; id: string } } }) => (where.userId_id.id === 'gone' || where.userId_id.userId === 'other' ? null : { deletedAt: null }) },

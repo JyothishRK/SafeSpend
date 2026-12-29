@@ -25,6 +25,18 @@ interface SettingsState {
   setCategoryBudget: (categoryId: string, amount: number | null) => void
 }
 
+const STORAGE = 'safespend-settings'
+
+/** Whether anything was entered on this device before. */
+function hasLedger(): boolean {
+  try {
+    const { state } = JSON.parse(localStorage.getItem('safespend-data') ?? '{}') as { state?: { expenses?: unknown[]; budgets?: object } }
+    return Boolean(state?.expenses?.length || Object.keys(state?.budgets ?? {}).length)
+  } catch {
+    return false
+  }
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -55,7 +67,7 @@ export const useSettingsStore = create<SettingsState>()(
         }),
     }),
     {
-      name: 'safespend-settings',
+      name: STORAGE,
       version: 1,
       // v0 kept the currency on the device only, so one chosen there still has to reach the account.
       migrate: (persisted) => {
@@ -65,6 +77,14 @@ export const useSettingsStore = create<SettingsState>()(
     },
   ),
 )
+
+/**
+ * Saved at once: a currency that is only detected would change on a trip, and relabel every amount. Before
+ * currencies were detected, one that was never saved was the rupee.
+ */
+if (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE) === null) {
+  useSettingsStore.setState(hasLedger() ? { currency: 'INR' } : {})
+}
 
 /** Apply theme class to <html>; index.html does the same pre-paint. */
 export function applyTheme(theme: Theme) {
