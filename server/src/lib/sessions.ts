@@ -8,10 +8,11 @@ const TRUST_MS = 30_000
 const MAX_CACHED = 10_000
 const live = new Map<string, number>()
 
-export async function isSessionLive(familyId: string): Promise<boolean> {
+export async function isSessionLive(userId: string, familyId: string): Promise<boolean> {
   if ((live.get(familyId) ?? 0) > Date.now()) return true
+  // With the user, so that the index on both is used. Tokens are kept, and the table only grows.
   const count = await prisma.refreshToken.count({
-    where: { familyId, revokedAt: null, expiresAt: { gt: new Date() } },
+    where: { userId, familyId, revokedAt: null, expiresAt: { gt: new Date() } },
   })
   if (count === 0) return false
   if (live.size >= MAX_CACHED) live.clear()

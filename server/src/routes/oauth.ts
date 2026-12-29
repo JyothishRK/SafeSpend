@@ -21,7 +21,7 @@ import { prisma } from '../lib/prisma.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signMcpToken } from '../lib/tokens.js'
 import * as limits from '../middleware/limits.js'
-import { createUser, registerSchema, requestPasswordReset } from './auth.js'
+import { createUser, registerSchema, requestPasswordReset, withPasswordHash } from './auth.js'
 
 export const MCP_URL = `${env.publicUrl}/mcp`
 export const RESOURCE_METADATA_URL = `${env.publicUrl}/.well-known/oauth-protected-resource/mcp`
@@ -213,8 +213,9 @@ const signUpSchema = registerSchema.extend({
 async function signUp(req: Request, res: Response) {
   const input = signUpSchema.parse(req.body)
   limits.signUps(req, res, () => {})
+  const account = await withPasswordHash(input)
   return prisma.$transaction(async (tx) => {
-    const user = await createUser({ ...input, ...(!input.timeZone && { currency: FALLBACK_CURRENCY }) }, tx)
+    const user = await createUser({ ...account, ...(!input.timeZone && { currency: FALLBACK_CURRENCY }) }, tx)
     await tx.category.createMany({ data: DEFAULT_CATEGORIES.map((c) => ({ ...c, userId: user.id })) })
     return user
   })
@@ -338,7 +339,7 @@ async function rotate(res: Response, presented: string | undefined) {
     return invalid()
   }
   // Inside the grace: a client that lost the answer may retry, unless the family was signed out.
-  const live = await prisma.refreshToken.count({ where: { familyId: old.familyId, revokedAt: null } })
+  const live = await prisma.refreshToken.count({ where: { userId: old.userId, familyId: old.familyId, revokedAt: null } })
   if (!live) return invalid()
   await prisma.refreshToken.create({ data: next.row })
   sendTokens(res, old.userId, old.familyId, next.token)

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+process.env.DATABASE_URL ??= 'postgresql://test@localhost/test' // never connected to
+
 describe('cookieOpts', () => {
   afterEach(() => {
     vi.unstubAllEnvs()
