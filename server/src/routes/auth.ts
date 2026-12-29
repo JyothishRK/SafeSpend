@@ -11,7 +11,7 @@ import { canSendMail, sendMail } from '../lib/mail.js'
 import { prisma } from '../lib/prisma.js'
 import { QUOTAS } from '../lib/quota.js'
 import { dayOfMonthAt } from '../lib/recurring.js'
-import { endSession, renewSession } from '../lib/refresh.js'
+import { endSession, renewSession, startSession } from '../lib/refresh.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
 import { isTimeZone } from '../lib/zonedTime.js'
@@ -138,28 +138,20 @@ function setRefreshCookie(res: Response, token: string) {
 async function issueSession(
   req: Request,
   res: Response,
-  user: { id: string; email: string },
+  user: { id: string; email: string; passwordHash: string },
 ) {
   const familyId = crypto.randomUUID()
   const { token, hash } = newOpaqueToken()
-  await prisma.refreshToken.create({
-    data: {
-      userId: user.id,
-      tokenHash: hash,
-      familyId,
-      expiresAt: new Date(Date.now() + env.refreshTokenTtlMs),
-    },
-  })
-  // The session has the family's id, so that removing it signs that device out.
-  await prisma.session.create({
-    data: {
-      id: familyId,
-      userId: user.id,
+  const started = await startSession(
+    user,
+    { userId: user.id, tokenHash: hash, familyId, expiresAt: new Date(Date.now() + env.refreshTokenTtlMs) },
+    {
       ip: clientIp(req),
       userAgent: req.headers['user-agent']?.slice(0, 255),
       deviceName: req.headers['user-agent']?.split(/[/(]/)[0]?.trim().slice(0, 60),
     },
-  })
+  )
+  if (!started) throw new HttpError('UNAUTHORIZED', 'Incorrect email or password')
   setRefreshCookie(res, token)
   return { accessToken: signAccessToken({ sub: user.id, email: user.email, sid: familyId }), refreshToken: token }
 }

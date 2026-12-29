@@ -51,17 +51,16 @@ meRouter.patch('/password', limits.passwordChecks, async (req, res) => {
     throw new HttpError('FORBIDDEN', 'Current password is incorrect')
   }
   const passwordHash = await hashPassword(input.newPassword)
-  await prisma.$transaction([
-    prisma.user.update({
-      where: { id: req.userId },
-      data: { passwordHash },
-    }),
-    prisma.refreshToken.updateMany({
+  await prisma.$transaction(async (tx) => {
+    // Not over a password that was set meanwhile, such as with a reset link.
+    const { count } = await tx.user.updateMany({ where: { id: user.id, passwordHash: user.passwordHash }, data: { passwordHash } })
+    if (count === 0) throw new HttpError('FORBIDDEN', 'Current password is incorrect')
+    await tx.refreshToken.updateMany({
       // Every other sign-in ends. The one that made the change goes on.
-      where: { userId: req.userId, revokedAt: null, ...(req.sessionId && { familyId: { not: req.sessionId } }) },
+      where: { userId: user.id, revokedAt: null, ...(req.sessionId && { familyId: { not: req.sessionId } }) },
       data: { revokedAt: new Date() },
-    }),
-  ])
+    })
+  })
   forgetSessions()
   res.status(204).end()
 })
