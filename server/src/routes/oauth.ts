@@ -247,7 +247,7 @@ oauthRouter.post('/forgot-password', limits.oauthPages, form, async (req, res) =
   sendPage(
     res,
     200,
-    '<div class="card plain"><h1>Check your email</h1><p>If that email has an account, a reset link is on its way. It works for 1 hour. After you choose a new password, go back to Claude and connect again.</p></div>',
+    '<div class="card plain"><h1>Check your email</h1><p>If that email has an account, a reset link from SafeSpend is on its way. It can take a few minutes, so check your spam folder too. The link works for 1 hour. After you choose a new password, go back to Claude and connect again.</p></div>',
     'Check your email',
   )
 })

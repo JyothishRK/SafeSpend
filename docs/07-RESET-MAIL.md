@@ -27,3 +27,7 @@ Verify the domain at [resend.com](https://resend.com), then set `RESEND_API_KEY`
 
 `APP_URL` must be the web app's address, because the link in the mail opens it. "Forgot password?" now shows on the
 connector's sign-in page. If no mail comes, look for `[mail]` in the API's log.
+
+No `[mail]` line means that the mail was accepted, or that the email has no account. With Gmail, an accepted mail is in
+the sender's **Sent** folder, and a bounce comes to the sender's inbox. If it was sent and did not bounce, ask the person
+to look in their spam folder.
