@@ -1,6 +1,6 @@
 import { isSameDay, isValid, parseISO } from 'date-fns'
 import { FALLBACK_CATEGORY_ID } from '@/constants/categories'
-import { PAYMENT_METHODS } from '@/constants/payments'
+import { defaultPaymentMethod, PAYMENT_METHODS } from '@/constants/payments'
 import { localDayKey } from '@/shared/lib/dates'
 import { amountProblem, toMinor } from '@/shared/lib/money'
 import type { ExpenseInput } from '@/shared/stores/useDataStore'
@@ -65,6 +65,7 @@ const norm = (h: string) => h.toLowerCase().replace(/[^a-z]/g, '')
 export function parseExpenseCsv(
   text: string,
   categories: Category[],
+  currency: string,
   now = new Date(),
 ): { rows: ImportRow[]; headerError?: string } {
   const records = scan(text)
@@ -110,7 +111,7 @@ export function parseExpenseCsv(
     const pmKey = cell('paymentmethod').toLowerCase()
     const paymentMethod: PaymentMethod = pmKey
       ? (PAYMENT_METHODS.find((p) => p.value === pmKey || p.label.toLowerCase() === pmKey)?.value ?? 'other')
-      : 'upi'
+      : defaultPaymentMethod(currency)
 
     const row: ImportRow = { line, errors, raw: { date, title, amount: amountRaw } }
     if (errors.length === 0) {
