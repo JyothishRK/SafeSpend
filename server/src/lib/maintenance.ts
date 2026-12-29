@@ -7,4 +7,4 @@ export const isMaintenance = (value: string | undefined) => /^(on|true|yes|1)$/i
 export const MAINTENANCE_MESSAGE =
   'SafeSpend is down for maintenance and will be back soon. The web app still keeps new expenses on your device.'
 /** Seconds after which a client may ask again. */
-export const RETRY_AFTER = '120'
+export const RETRY_AFTER = '60'

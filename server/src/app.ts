@@ -34,14 +34,15 @@ export function createApp() {
     res.set('Cache-Control', 'no-store')
     next()
   })
+  app.use('/api/v1', limits.api)
   // A 503 makes every version of the app keep its session and its unsaved changes, and try again later.
+  // After the rate limiter, not before: an outage is not a reason to let one client send requests unchecked.
   if (env.maintenance) {
     app.use('/api/v1', (_req, res) => {
       res.set('Retry-After', RETRY_AFTER)
       throw new HttpError('UNAVAILABLE', MAINTENANCE_MESSAGE)
     })
   }
-  app.use('/api/v1', limits.api)
   app.use((req, res, next) =>
     (/^\/api\/v1\/(auth\/guest\/upgrade|expenses\/batch)\/?$/i.test(req.path) ? largeBody : smallBody)(req, res, next),
   )

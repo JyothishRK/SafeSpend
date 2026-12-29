@@ -13,9 +13,10 @@ import { MCP_URL, RESOURCE_METADATA_URL } from './oauth.js'
 
 async function requireMcpAuth(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization
-  // Every answer is the maintenance message, so the token is not checked: an expired one would send Claude
-  // to renew it, which fails now. Without a token, the sign-in is still asked for.
-  if (env.maintenance && header) {
+  // Every answer is the maintenance message, so the token's validity is not checked: an expired one would
+  // send Claude to renew it, which fails now. A Bearer header of the right shape is still required, so a
+  // client that was never signed in gets the usual 401, not a free answer.
+  if (env.maintenance && header?.startsWith('Bearer ') && header.length > 7) {
     req.userId = ''
     next()
     return
