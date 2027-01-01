@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import { scheduleSync } from '@/shared/services/sync/outbox'
 import { useToastStore } from '@/shared/stores/useToastStore'
-import { useDataStore, type ExpenseInput } from './useDataStore'
+import { migrateDataStore, useDataStore, type ExpenseInput } from './useDataStore'
 
 vi.mock('@/shared/services/sync/outbox', () => ({ scheduleSync: vi.fn() }))
 
@@ -84,6 +84,23 @@ describe('a monthly rule', () => {
     updateRecurringRule(rule.id, { interval: 2 })
     expect(new Date(saved()!.nextRunAt).getDate()).toBe(28)
     expect(addRecurringRule({ title, amount, categoryId, paymentMethod, frequency: 'weekly' }).dayOfMonth).toBeUndefined()
+  })
+})
+
+describe('migrateDataStore', () => {
+  it('clears lastSyncAt on upgrade from before v2, forcing one full resync', () => {
+    const migrated = migrateDataStore({ lastSyncAt: '2026-01-01T00:00:00.000Z', outbox: [] }, 1)
+    expect(migrated.lastSyncAt).toBeNull()
+  })
+
+  it('keeps lastSyncAt once already on v2 or later', () => {
+    const migrated = migrateDataStore({ lastSyncAt: '2026-01-01T00:00:00.000Z', outbox: [] }, 2)
+    expect(migrated.lastSyncAt).toBe('2026-01-01T00:00:00.000Z')
+  })
+
+  it('still fills in outbox op status, as before', () => {
+    const migrated = migrateDataStore({ outbox: [{ opId: 'a', entity: 'expense', op: 'create', payload: {}, ts: '' }] }, 0)
+    expect(migrated.outbox[0].status).toBe('pending')
   })
 })
 

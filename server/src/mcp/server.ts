@@ -408,6 +408,7 @@ export function buildServer(userId: string) {
             dayOfWeek: input.frequency === 'weekly' ? new Date(input.first_date).getUTCDay() : null,
             dayOfMonth: input.frequency === 'monthly' ? Number(input.first_date.slice(8)) : null,
             nextRunAt,
+            syncedAt: new Date(),
           },
         })
         return { saved: true, currency, recurring: ruleView(rule, names, home) }
@@ -511,7 +512,10 @@ export function buildServer(userId: string) {
         if (Object.keys(data).length === 0) throw invalid('Nothing to change')
         const before = view(old, names, zone)
         countWrite(userId)
-        const saved = (await prisma.expense.update({ where: { id: old.id }, data })) as ExpenseRow
+        const saved = (await prisma.expense.update({
+          where: { id: old.id },
+          data: { ...data, syncedAt: new Date() },
+        })) as ExpenseRow
         return { saved: true, before, expense: view(saved, names, zone), ...(await standing(userId, zone)) }
       }),
   )
@@ -526,7 +530,10 @@ export function buildServer(userId: string) {
     },
     ({ id }) =>
       run(async () => {
-        const gone = await prisma.expense.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: new Date() } })
+        const gone = await prisma.expense.updateMany({
+          where: { id, userId, deletedAt: null },
+          data: { deletedAt: new Date(), syncedAt: new Date() },
+        })
         if (gone.count === 0) throw new HttpError('NOT_FOUND', 'Expense not found')
         return { deleted: true, id }
       }),
@@ -544,7 +551,7 @@ export function buildServer(userId: string) {
       run(async () => {
         const gone = await prisma.recurringRule.updateMany({
           where: { id, userId, deletedAt: null },
-          data: { deletedAt: new Date(), active: false },
+          data: { deletedAt: new Date(), active: false, syncedAt: new Date() },
         })
         if (gone.count === 0) throw new HttpError('NOT_FOUND', 'Recurring expense not found')
         return { stopped: true, id }

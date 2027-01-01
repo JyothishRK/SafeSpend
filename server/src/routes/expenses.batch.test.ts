@@ -71,6 +71,42 @@ describe('applyBatch', () => {
     expect(m.prisma.expense.upsert).not.toHaveBeenCalled()
   })
 
+  it('stamps a server-set syncedAt on every created and updated row', async () => {
+    const before = Date.now()
+    await applyBatch(U, [exp(1)])
+    const created = m.prisma.expense.createMany.mock.calls[0][0].data[0]
+    expect(created.syncedAt).toBeInstanceOf(Date)
+    expect(created.syncedAt.getTime()).toBeGreaterThanOrEqual(before)
+
+    m.prisma.expense.findMany.mockResolvedValue([
+      { id: uid(2), userId: U, updatedAt: new Date('2024-01-01T00:00:00.000Z') },
+    ])
+    await applyBatch(U, [{ ...exp(2), op: 'update' as const, payload: payload(2, { updatedAt: '2025-01-01T00:00:00.000Z' }) }])
+    const updated = m.prisma.expense.upsert.mock.calls[0][0]
+    expect(updated.create.syncedAt).toBeInstanceOf(Date)
+    expect(updated.update.syncedAt).toBeInstanceOf(Date)
+  })
+
+  it('rejects a control character in a title on its own, leaving the rest of the batch intact', async () => {
+    const res = await applyBatch(U, [exp(1), exp(2, { title: 'bad\u0000title' }), exp(3)])
+    expect(res.map((r) => r.ok)).toEqual([true, false, true])
+    expect(res[1].error).toMatch(/validation/i)
+    expect(m.prisma.expense.createMany.mock.calls[0][0].data).toHaveLength(2)
+  })
+
+  it('allows an occurredAt a few minutes in the future (clock skew)', async () => {
+    const soon = new Date(Date.now() + 5 * 60_000).toISOString()
+    const res = await applyBatch(U, [exp(1, { occurredAt: soon })])
+    expect(res[0].ok).toBe(true)
+  })
+
+  it('still rejects an occurredAt well in the future', async () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString()
+    const res = await applyBatch(U, [exp(1, { occurredAt: tomorrow })])
+    expect(res[0].ok).toBe(false)
+    expect(res[0].error).toMatch(NON_RETRYABLE)
+  })
+
   it('rejects unknown category and excludes it from createMany', async () => {
     const res = await applyBatch(U, [exp(1), exp(2, { categoryId: 'nope' })])
     expect(res.map((r) => r.ok)).toEqual([true, false])
