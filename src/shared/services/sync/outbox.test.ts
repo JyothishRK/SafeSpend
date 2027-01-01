@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { countParked, countPending, getSyncStatusSnapshot, scheduleSync, syncWithServer } from './outbox'
+import { countParked, countPending, getSyncStatusSnapshot, scheduleSync, syncWithServer, waitForSyncToSettle } from './outbox'
 import { syncApi } from '@/shared/services/api/endpoints'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
-import type { OutboxOp } from '@/types'
+import type { OutboxOp, User } from '@/types'
 
 // Remote mode is a build-time flag; force it on so the drain isn't dormant.
 vi.mock('@/shared/services/api/client', () => ({ isApiEnabled: true }))
@@ -153,6 +153,86 @@ describe('outbox drain', () => {
 
     expect(useDataStore.getState().expenses.map((e) => e.id)).toEqual(['r1'])
     expect(getSyncStatusSnapshot().lastError).toBe('server')
+  })
+})
+
+const user = (id: string): User => ({ id, name: 'A', email: `${id}@b.c` })
+
+describe('outbox drain — session changes mid-flight', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+    useAuthStore.setState({ mode: 'authenticated', user: user('u1'), accessToken: 'token-u1' })
+    useDataStore.setState({ outbox: [], expenses: [], lastSyncAt: null })
+    pull.mockResolvedValue(emptyPull)
+  })
+
+  it('does not apply push results once the account changes mid-request', async () => {
+    useDataStore.setState({ outbox: [op('a')] })
+    pushBatch.mockImplementation(async (ops) => {
+      // Someone signed out (or in as someone else) while this request was in flight.
+      useAuthStore.setState({ mode: 'guest', user: null, accessToken: null })
+      return ops.map((o) => ({ opId: o.opId, ok: true }))
+    })
+
+    await syncWithServer()
+
+    // The op is still queued — these results were not this session's to apply.
+    expect(useDataStore.getState().outbox.map((o) => o.opId)).toEqual(['a'])
+    expect(pull).not.toHaveBeenCalled()
+  })
+
+  it('does not merge a pull response once a different account is now signed in', async () => {
+    pull.mockImplementation(async () => {
+      useAuthStore.setState({ mode: 'authenticated', user: user('u2'), accessToken: 'token-u2' })
+      return { ...emptyPull, expenses: [remoteExpense('from-u1')] }
+    })
+
+    await syncWithServer()
+
+    expect(useDataStore.getState().expenses).toHaveLength(0)
+  })
+
+  it('binds the outgoing request to the token the sync started with', async () => {
+    pushBatch.mockResolvedValue([])
+    useDataStore.setState({ outbox: [op('a')] })
+
+    await syncWithServer()
+
+    expect(pushBatch).toHaveBeenCalledWith(expect.anything(), 'token-u1')
+    expect(pull).toHaveBeenCalledWith(null, 'token-u1')
+  })
+
+  it('clears the syncing flag even when the session moved on before the drain finished', async () => {
+    pull.mockImplementation(async () => {
+      useAuthStore.setState({ mode: 'guest', user: null, accessToken: null })
+      return emptyPull
+    })
+
+    await syncWithServer()
+
+    expect(getSyncStatusSnapshot().syncing).toBe(false)
+  })
+
+  it('lets logOut wait for an in-flight sync instead of racing it', async () => {
+    let resolvePull!: (v: typeof emptyPull) => void
+    pull.mockReturnValue(new Promise((resolve) => (resolvePull = resolve)))
+
+    const syncPromise = syncWithServer()
+    let settled = false
+    const waitPromise = waitForSyncToSettle(2000).then(() => {
+      settled = true
+    })
+
+    expect(settled).toBe(false)
+    resolvePull(emptyPull)
+    await syncPromise
+    await waitPromise
+    expect(settled).toBe(true)
+  })
+
+  it('resolves waitForSyncToSettle immediately when nothing is running', async () => {
+    await expect(waitForSyncToSettle(10)).resolves.toBeUndefined()
   })
 })
 
