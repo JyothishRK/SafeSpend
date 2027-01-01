@@ -72,9 +72,9 @@ describe('currency and time zone', () => {
 
   it("does not carry one person's choice into another account or a guest", () => {
     settings().setCurrency('EUR')
-    prepareForAccount('u1')
+    prepareForAccount('u1', () => true)
     expect(settings().currency).toBe('EUR')
-    prepareForAccount('u2')
+    prepareForAccount('u2', () => true)
     expect(settings()).toMatchObject({ currency: 'USD', currencyChanged: false })
     settings().setCurrency('EUR')
     startAsGuest(() => true)

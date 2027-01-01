@@ -66,8 +66,22 @@ export default function RegisterPage() {
           })
         : await authApi.register(input)
       // An upgrade keeps the local ledger (the server just imported it);
-      // a plain register binds this device to the new account.
-      prepareForAccount(user.id, { guestUpgrade: wasGuest })
+      // a plain register binds this device to the new account — if that
+      // means discarding someone else's unsynced ledger, ask first.
+      const prepared = prepareForAccount(
+        user.id,
+        (n) =>
+          window.confirm(
+            `You have ${n} unsynced ${n === 1 ? 'entry' : 'entries'} on this device. Creating this account will discard ${
+              n === 1 ? 'it' : 'them'
+            }. Continue?`,
+          ),
+        { guestUpgrade: wasGuest },
+      )
+      if (prepared === 'cancelled') {
+        setLoading(false)
+        return
+      }
       useSettingsStore.getState().adoptCurrency(user.currency)
       // Guest data was bulk-imported — skip replaying the accumulated outbox.
       if (wasGuest) useDataStore.getState().flushOutbox()

@@ -29,6 +29,9 @@ export function startAsGuest(confirmLoss: (unsaved: number) => boolean): boolean
   return true
 }
 
+/** Whether `prepareForAccount` wiped the ledger, kept it, or the caller cancelled the attach. */
+export type PrepareForAccountResult = 'wiped' | 'kept' | 'cancelled'
+
 /** The question for `startAsGuest`, asked the same way wherever a guest can start. */
 export const confirmUnsavedLoss = (unsaved: number) =>
   window.confirm(
@@ -36,24 +39,30 @@ export const confirmUnsavedLoss = (unsaved: number) =>
   )
 
 /**
- * Call immediately *before* `setSession`. Returns true when the local ledger
- * was wiped, so callers know a full pull is needed.
+ * Call immediately *before* `setSession`. The wipe this performs is the same
+ * one `startAsGuest` asks about first — unsynced local data is just as lost
+ * either way, so `confirmLoss` is asked here too before anything is cleared.
+ * Returns 'cancelled' (nothing changed, including `lastUserId`) when the
+ * caller said no; the caller must not proceed to `setSession` in that case.
  *
  * @param opts.guestUpgrade The guest's data was just imported server-side, so
  * it belongs to this account already — keeping it avoids a pointless round-trip.
  */
 export function prepareForAccount(
   userId: string,
+  confirmLoss: (unsaved: number) => boolean,
   opts?: { guestUpgrade?: boolean },
-): boolean {
+): PrepareForAccountResult {
   const { lastUserId, bindLastUserId } = useAuthStore.getState()
   const keepLocal = opts?.guestUpgrade === true || lastUserId === userId
 
   // resetAll() also clears lastSyncAt, so the next sync pulls the full ledger.
   if (!keepLocal) {
+    const unsaved = useDataStore.getState().outbox.length
+    if (unsaved > 0 && !confirmLoss(unsaved)) return 'cancelled'
     useDataStore.getState().resetAll()
     useSettingsStore.getState().forgetAccount()
   }
   bindLastUserId(userId)
-  return !keepLocal
+  return keepLocal ? 'kept' : 'wiped'
 }

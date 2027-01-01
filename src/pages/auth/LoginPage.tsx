@@ -36,7 +36,17 @@ export default function LoginPage() {
       const { user, accessToken, refreshToken } = await authApi.login(v)
       // Clear any ledger belonging to someone else *before* the session
       // attaches, so the drain can't upload it into this account.
-      prepareForAccount(user.id)
+      const prepared = prepareForAccount(user.id, (n) =>
+        window.confirm(
+          `You have ${n} unsynced ${n === 1 ? 'entry' : 'entries'} on this device. Logging in will discard ${
+            n === 1 ? 'it' : 'them'
+          }. Continue?`,
+        ),
+      )
+      if (prepared === 'cancelled') {
+        setLoading(false)
+        return
+      }
       useSettingsStore.getState().adoptCurrency(user.currency)
       useAuthStore.getState().setSession(user, accessToken, refreshToken)
       void syncWithServer()
