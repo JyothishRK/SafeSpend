@@ -21,7 +21,7 @@ import {
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { motion, useReducedMotion, type Variants } from 'motion/react'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ConfirmDialog } from '@/molecules/ConfirmDialog'
 import { Badge } from '@/atoms/badge'
@@ -39,7 +39,7 @@ import { parseExpenseCsv, type ImportRow } from '@/shared/lib/csvImport'
 import { expensesToCsv, downloadFile } from '@/pages/profile/lib/csv'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { formatMoney } from '@/shared/lib/money'
-import { isApiEnabled } from '@/shared/services/api/client'
+import { apiErrorMessage, isApiEnabled } from '@/shared/services/api/client'
 import { authApi, exportApi, meApi } from '@/shared/services/api/endpoints'
 import {
   getPendingCount,
@@ -48,7 +48,7 @@ import {
   syncWithServer,
   waitForSyncToSettle,
 } from '@/shared/services/sync/outbox'
-import { pausePush, subscribeToPush, unsubscribeFromPush } from '@/pages/profile/services/subscribe'
+import { hasActivePushSubscription, pausePush, subscribeToPush, unsubscribeFromPush } from '@/pages/profile/services/subscribe'
 import { displayName, useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore, type ExpenseInput } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
@@ -69,6 +69,10 @@ const OP_LABELS: Record<OutboxOp['op'], string> = {
 }
 
 const ROW = 'flex min-h-14 w-full items-center gap-3 border-b border-border py-2.5 last:border-b-0'
+
+function expenseCount(n: number) {
+  return `${n} expense${n === 1 ? '' : 's'}`
+}
 
 const STAGGER: Variants = {
   hidden: {},
@@ -196,6 +200,21 @@ export default function ProfilePage() {
   const fileRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
+  const [pushActive, setPushActive] = useState(false)
+
+  useEffect(() => {
+    if (auth.mode !== 'authenticated') {
+      setPushActive(false)
+      return
+    }
+    let cancelled = false
+    hasActivePushSubscription().then((active) => {
+      if (!cancelled) setPushActive(active)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [auth.mode])
 
   const onFileChosen = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -215,7 +234,7 @@ export default function ProfilePage() {
     const n = useDataStore.getState().addExpenses(inputs).length
     const skipped = total - n
     setImportState(null)
-    toast(`Imported ${n} expenses${skipped ? `, skipped ${skipped}` : ''}`, 'success')
+    toast(`Imported ${expenseCount(n)}${skipped ? `, skipped ${skipped}` : ''}`, 'success')
     setImportOpen(false)
   }
 
@@ -233,7 +252,7 @@ export default function ProfilePage() {
     }
     const sorted = expenses.slice().sort((a, b) => b.occurredAt.localeCompare(a.occurredAt))
     downloadFile(expensesToCsv(sorted, categories, currency), `safespend-${format(new Date(), 'yyyy-MM-dd')}.csv`)
-    toast(`Exported ${expenses.length} expenses`, 'success')
+    toast(`Exported ${expenseCount(expenses.length)}`, 'success')
   }
 
   const exportRemote = async (fileFormat: 'xlsx' | 'pdf') => {
@@ -246,16 +265,19 @@ export default function ProfilePage() {
       a.click()
       URL.revokeObjectURL(url)
       toast(`Exported as ${fileFormat.toUpperCase()}`, 'success')
-    } catch {
-      toast('Export failed — are you logged in with the API connected?', 'error')
+    } catch (err) {
+      toast(apiErrorMessage(err), 'error')
     }
   }
 
   const onNotificationsToggle = async (enabled: boolean) => {
-    setNotifications({ enabled })
-    if (enabled && auth.mode === 'authenticated' && isApiEnabled) {
+    if (auth.mode !== 'authenticated') return
+    if (enabled) {
       const result = await subscribeToPush()
-      if (!result.ok) {
+      if (result.ok) {
+        setNotifications({ enabled: true })
+        setPushActive(true)
+      } else {
         const message = {
           unsupported: "This browser doesn't support push notifications",
           denied: 'Allow notifications in your browser to get budget alerts',
@@ -264,8 +286,23 @@ export default function ProfilePage() {
         }[result.reason]
         toast(message, 'default')
       }
-    } else if (!enabled && auth.mode === 'authenticated' && isApiEnabled) {
-      await unsubscribeFromPush()
+    } else {
+      const result = await unsubscribeFromPush()
+      setNotifications({ enabled: false })
+      setPushActive(false)
+      if (!result.ok) toast("Turned off here, but couldn't sync that to your account", 'default')
+    }
+  }
+
+  const onNotificationPrefToggle = async (key: Exclude<keyof NotificationPrefs, 'pushSubscription'>, value: boolean) => {
+    const prev = notifications[key]
+    setNotifications({ [key]: value })
+    if (!isApiEnabled || auth.mode !== 'authenticated') return
+    try {
+      await meApi.updateNotifications(useSettingsStore.getState().notifications)
+    } catch (err) {
+      setNotifications({ [key]: prev })
+      toast(apiErrorMessage(err), 'error')
     }
   }
 
@@ -370,6 +407,7 @@ export default function ProfilePage() {
         <Row
           icon={Wallet}
           label="Currency"
+          detail="Switching won't convert amounts already recorded"
           right={
             <CurrencySelect
               value={currency}
@@ -400,21 +438,30 @@ export default function ProfilePage() {
       </Group>
 
       <Group title="Notifications">
-        <Row
-          icon={Bell}
-          label="Enable notifications"
-          detail="Master switch for all alerts"
-          right={
-            <Switch
-              checked={notifications.enabled}
-              onCheckedChange={(v) => {
-                void onNotificationsToggle(v)
-              }}
-              aria-label="Enable notifications"
-            />
-          }
-        />
-        {notifications.enabled &&
+        {auth.mode === 'guest' ? (
+          <Row
+            icon={Bell}
+            label="Enable notifications"
+            detail="Create an account for reminders"
+            onClick={() => navigate('/register')}
+          />
+        ) : (
+          <Row
+            icon={Bell}
+            label="Enable notifications"
+            detail="Master switch for all alerts"
+            right={
+              <Switch
+                checked={pushActive}
+                onCheckedChange={(v) => {
+                  void onNotificationsToggle(v)
+                }}
+                aria-label="Enable notifications"
+              />
+            }
+          />
+        )}
+        {pushActive &&
           NOTIFICATION_ROWS.map((r) => (
             <Row
               key={r.key}
@@ -424,13 +471,13 @@ export default function ProfilePage() {
               right={
                 <Switch
                   checked={notifications[r.key]}
-                  onCheckedChange={(v) => setNotifications({ [r.key]: v })}
+                  onCheckedChange={(v) => void onNotificationPrefToggle(r.key, v)}
                   aria-label={r.label}
                 />
               }
             />
           ))}
-        {notifications.enabled && isApiEnabled && auth.mode === 'authenticated' && (
+        {pushActive && isApiEnabled && (
           <Row
             icon={Bell}
             label="Send test notification"
@@ -444,7 +491,7 @@ export default function ProfilePage() {
         <Row
           icon={Download}
           label="Export as CSV"
-          detail={`${expenses.length} expenses — opens in Excel/Sheets`}
+          detail={`${expenseCount(expenses.length)} — opens in Excel/Sheets`}
           onClick={exportCsv}
         />
         <Row
@@ -535,8 +582,12 @@ export default function ProfilePage() {
         {auth.mode !== 'guest' && <Row icon={LogOut} label="Log out" danger onClick={() => void logOut()} />}
         <Row
           icon={Trash2}
-          label="Reset all data"
-          detail="Deletes every expense, category and budget on this device"
+          label={auth.mode === 'authenticated' ? 'Clear this device' : 'Reset all data'}
+          detail={
+            auth.mode === 'authenticated'
+              ? "Clears SafeSpend's data on this device only — it comes back from your account on next sync"
+              : 'Deletes every expense, category and budget on this device'
+          }
           danger
           onClick={() => setResetOpen(true)}
         />
@@ -581,10 +632,16 @@ export default function ProfilePage() {
           setResetOpen(o)
           if (!o) setResetConfirmText('')
         }}
-        title="Reset all data?"
+        title={auth.mode === 'authenticated' ? 'Clear this device?' : 'Reset all data?'}
         description={
           <>
-            Every expense, custom category and budget on this device will be permanently deleted. This can't be undone.
+            {auth.mode === 'authenticated' ? (
+              <>
+                This clears SafeSpend's data on this device only. It will come back from your account on next sync.
+              </>
+            ) : (
+              <>Every expense, custom category and budget on this device will be permanently deleted. This can't be undone.</>
+            )}{' '}
             Type <span className="font-semibold text-foreground">DELETE</span> to confirm.
             <Input
               autoFocus
@@ -595,14 +652,21 @@ export default function ProfilePage() {
             />
           </>
         }
-        confirmLabel="Reset everything"
+        confirmLabel={auth.mode === 'authenticated' ? 'Clear this device' : 'Reset everything'}
         confirmDisabled={resetConfirmText !== 'DELETE'}
         onConfirm={() => {
+          const isAccount = auth.mode === 'authenticated'
           useDataStore.getState().resetAll()
           useSettingsStore.getState().forgetAccount()
           setResetConfirmText('')
-          toast('All data cleared', 'success')
-          navigate('/setup', { replace: true })
+          if (isAccount) {
+            toast('Cleared this device — your data will come back from your account', 'success')
+            navigate('/', { replace: true })
+            if (isApiEnabled) scheduleSync()
+          } else {
+            toast('All data cleared', 'success')
+            navigate('/setup', { replace: true })
+          }
         }}
       />
     </motion.div>
