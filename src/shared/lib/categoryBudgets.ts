@@ -1,3 +1,4 @@
+import { tidy } from '@/shared/lib/amount'
 import { isExpenseInMonth } from '@/shared/lib/dates'
 import type { Expense } from '@/types'
 
@@ -26,7 +27,7 @@ export function getCategoryBudgets(
   }
   for (const e of expenses) {
     const b = out[e.categoryId]
-    if (b && isExpenseInMonth(e.occurredAt, ref)) b.spent += e.amount
+    if (b && isExpenseInMonth(e.occurredAt, ref)) b.spent = tidy(b.spent + e.amount)
   }
   for (const b of Object.values(out)) {
     b.ratio = b.spent / b.limit

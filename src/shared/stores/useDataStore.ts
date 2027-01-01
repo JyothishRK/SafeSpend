@@ -1,20 +1,22 @@
 import { create } from 'zustand'
-import { persist } from 'zustand/middleware'
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
 import { endOfDay, startOfDay } from 'date-fns'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import type { Budget, Category, Expense, OutboxOp, RecurringFrequency, RecurringRule } from '@/types'
 import { initialNextRun } from '@/shared/lib/recurring'
+import { fromWire } from '@/shared/lib/amount'
 import { scheduleSync } from '@/shared/services/sync/outbox'
+import { toast } from '@/shared/stores/useToastStore'
 
 export type ExpenseInput = Omit<Expense, 'id' | 'createdAt' | 'updatedAt'>
 export type CategoryInput = Omit<Category, 'id' | 'isDefault' | 'sortOrder'>
 
 /** Rows as returned by GET /sync — soft-deleted rows carry deletedAt. */
 export interface RemoteSnapshot {
-  expenses: (Expense & { deletedAt?: string | null })[]
+  expenses: (Expense & { deletedAt?: string | null; thousandths?: number })[]
   categories: (Category & { deletedAt?: string | null })[]
-  budgets: Budget[]
-  recurringRules?: (RecurringRule & { deletedAt?: string | null })[]
+  budgets: (Budget & { thousandths?: number })[]
+  recurringRules?: (RecurringRule & { deletedAt?: string | null; thousandths?: number })[]
   serverTime: string
 }
 
@@ -99,6 +101,82 @@ function op(entity: OutboxOp['entity'], kind: OutboxOp['op'], payload: unknown):
 /** The form saves today's expense along with a new rule, so such a rule never starts today, not even before 9:00. */
 const endOfToday = () => endOfDay(new Date())
 
+const STORAGE_KEY = 'safespend-data'
+
+/**
+ * localStorage.setItem throws (QuotaExceededError) once a guest's device storage
+ * fills up, usually after a large import — swallow it and tell the user, rather
+ * than letting the write vanish silently.
+ */
+const localStorageWithQuotaWarning: StateStorage = {
+  getItem: (name) => localStorage.getItem(name),
+  setItem: (name, value) => {
+    try {
+      localStorage.setItem(name, value)
+    } catch {
+      toast(
+        "Your browser's storage is full, so your latest changes couldn't be saved. Free up space or back up your data.",
+        'error',
+      )
+    }
+  },
+  removeItem: (name) => localStorage.removeItem(name),
+}
+
+/** Keep whichever side last touched each row, keyed by id, so neither tab's work is lost. */
+function mergeByUpdatedAt<T extends { id: string; updatedAt: string }>(local: T[], incoming: T[]): T[] {
+  const byId = new Map(local.map((item) => [item.id, item]))
+  for (const item of incoming) {
+    const existing = byId.get(item.id)
+    if (!existing || item.updatedAt > existing.updatedAt) byId.set(item.id, item)
+  }
+  return [...byId.values()]
+}
+
+/** Categories carry no updatedAt — union the two lists, keeping this tab's copy on a clash. */
+function mergeCategories(local: Category[], incoming: Category[]): Category[] {
+  const byId = new Map(incoming.map((c) => [c.id, c]))
+  for (const c of local) byId.set(c.id, c)
+  return [...byId.values()]
+}
+
+function mergeBudgets(local: DataState['budgets'], incoming: DataState['budgets']): DataState['budgets'] {
+  const merged = { ...local }
+  for (const [month, budget] of Object.entries(incoming ?? {})) {
+    const existing = merged[month]
+    if (!existing || budget.updatedAt > existing.updatedAt) merged[month] = budget
+  }
+  return merged
+}
+
+/**
+ * Two open tabs (or a tab and an installed app) each persist their own
+ * in-memory copy independently, so the last one to write wins and silently
+ * drops whatever the other tab added. React to the storage event other tabs
+ * fire on write and merge their data into ours instead of ignoring it.
+ */
+function handleCrossTabStorage(event: StorageEvent) {
+  if (event.key !== STORAGE_KEY || !event.newValue) return
+  let incoming: { state?: Partial<DataState> } | null = null
+  try {
+    incoming = JSON.parse(event.newValue)
+  } catch {
+    return
+  }
+  const state = incoming?.state
+  if (!state) return
+  useDataStore.setState((s) => ({
+    expenses: mergeByUpdatedAt(s.expenses, state.expenses ?? []),
+    categories: mergeCategories(s.categories, state.categories ?? []),
+    recurringRules: mergeByUpdatedAt(s.recurringRules, state.recurringRules ?? []),
+    budgets: mergeBudgets(s.budgets, state.budgets ?? {}),
+  }))
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', handleCrossTabStorage)
+}
+
 export const useDataStore = create<DataState>()(
   persist(
     (set) => ({
@@ -158,16 +236,20 @@ export const useDataStore = create<DataState>()(
       },
 
       addCategory: (input) => {
-        const category: Category = {
-          ...input,
-          id: uuid(),
-          isDefault: false,
-          sortOrder: Date.now(),
-        }
-        set((s) => ({
-          categories: [...s.categories, category],
-          outbox: [...s.outbox, op('category', 'create', category)],
-        }))
+        let category!: Category
+        set((s) => {
+          const maxOrder = s.categories.reduce((max, c) => Math.max(max, c.sortOrder), -1)
+          category = {
+            ...input,
+            id: uuid(),
+            isDefault: false,
+            sortOrder: maxOrder + 1,
+          }
+          return {
+            categories: [...s.categories, category],
+            outbox: [...s.outbox, op('category', 'create', category)],
+          }
+        })
         scheduleSync()
         return category
       },
@@ -180,7 +262,7 @@ export const useDataStore = create<DataState>()(
         scheduleSync()
       },
 
-      // Deleting reassigns that category's expenses to "Others" (recreated if missing)
+      // Deleting reassigns that category's expenses and recurring rules to "Others" (recreated if missing)
       deleteCategory: (id) => {
         set((s) => {
           if (id === FALLBACK_CATEGORY_ID) return s
@@ -192,6 +274,9 @@ export const useDataStore = create<DataState>()(
             categories,
             expenses: s.expenses.map((e) =>
               e.categoryId === id ? { ...e, categoryId: FALLBACK_CATEGORY_ID, updatedAt: nowIso() } : e,
+            ),
+            recurringRules: s.recurringRules.map((r) =>
+              r.categoryId === id ? { ...r, categoryId: FALLBACK_CATEGORY_ID, updatedAt: nowIso() } : r,
             ),
             outbox: [...s.outbox, op('category', 'delete', { id })],
           }
@@ -328,6 +413,7 @@ export const useDataStore = create<DataState>()(
               const { deletedAt: _d, ...rest } = row
               expenseById.set(row.id, {
                 ...rest,
+                amount: fromWire(row),
                 note: rest.note ?? undefined,
                 merchant: rest.merchant ?? undefined,
                 location: rest.location ?? undefined,
@@ -351,7 +437,7 @@ export const useDataStore = create<DataState>()(
           const budgets = { ...s.budgets }
           for (const b of remote.budgets) {
             if (isProtected(pBudget, b.month)) continue
-            budgets[b.month] = { month: b.month, amount: b.amount, updatedAt: b.updatedAt }
+            budgets[b.month] = { month: b.month, amount: fromWire(b), updatedAt: b.updatedAt }
           }
           const ruleById = new Map(s.recurringRules.map((r) => [r.id, r]))
           for (const row of remote.recurringRules ?? []) {
@@ -361,6 +447,7 @@ export const useDataStore = create<DataState>()(
               const { deletedAt: _d, ...rest } = row
               ruleById.set(row.id, {
                 ...rest,
+                amount: fromWire(row),
                 note: rest.note ?? undefined,
                 merchant: rest.merchant ?? undefined,
                 lastRunAt: rest.lastRunAt ?? undefined,
@@ -393,8 +480,9 @@ export const useDataStore = create<DataState>()(
         }),
     }),
     {
-      name: 'safespend-data',
+      name: STORAGE_KEY,
       version: 2,
+      storage: createJSONStorage(() => localStorageWithQuotaWarning),
       migrate: migrateDataStore,
     },
   ),

@@ -145,3 +145,30 @@ describe('amountProblem', () => {
     expect(amountProblem(NaN)).toBe('Amount must be greater than 0')
   })
 })
+
+describe('third-decimal currencies (KWD, BHD, OMR, JOD, TND, LYD)', () => {
+  it('parses a third decimal into a tenth of a minor unit', () => {
+    expect(toMinor('1.255', 'KWD')).toBe(125.5)
+    expect(toMinor('1.25', 'KWD')).toBe(125)
+    expect(toMinor('1', 'KWD')).toBe(100)
+  })
+
+  it('formats with three decimals only when the amount needs them', () => {
+    expect(formatMoney(125.5, 'KWD')).toBe('KWD\u00a01.255')
+    expect(formatMoney(125, 'KWD')).toBe('KWD\u00a01.250')
+    expect(formatMoney(100, 'KWD')).toBe('KWD\u00a01')
+  })
+
+  it('shows a third decimal in the edit field only for a currency that has one', () => {
+    expect(toMajorString(125.5, 'KWD')).toBe('1.255')
+    expect(toMajorString(125.5, 'USD')).toBe('1.25')
+  })
+
+  it('round-trips a three-decimal amount', () => {
+    expect(toMajorString(toMinor('1.255', 'KWD'), 'KWD')).toBe('1.255')
+  })
+
+  it('does not apply a third decimal to a currency that has none', () => {
+    expect(toMinor('1.255', 'USD')).toBe(125) // rounded to the nearest cent (floating-point: 1.255 is just under in binary)
+  })
+})

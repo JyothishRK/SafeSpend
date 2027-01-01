@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SyncBadge } from './SyncBadge'
 import { getSyncStatusSnapshot, subscribeSyncStatus, syncWithServer } from '@/shared/services/sync/outbox'
+import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import type { OutboxOp } from '@/types'
 
@@ -38,6 +39,7 @@ describe('SyncBadge', () => {
     vi.mocked(subscribeSyncStatus).mockReturnValue(() => {})
     vi.mocked(getSyncStatusSnapshot).mockReturnValue(idle)
     useDataStore.setState({ outbox: [] })
+    useAuthStore.setState({ mode: 'anonymous' })
     setOnline(true)
   })
 
@@ -90,5 +92,20 @@ describe('SyncBadge', () => {
     vi.mocked(getSyncStatusSnapshot).mockReturnValue({ ...idle, justSynced: true })
     renderBadge()
     expect(screen.getByText('Synced')).toBeInTheDocument()
+  })
+
+  it('hides the badge entirely in guest mode, even with changes pending', () => {
+    useAuthStore.setState({ mode: 'guest' })
+    useDataStore.setState({ outbox: [op(), op({ opId: '2' })] })
+    const { container } = renderBadge()
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('hides parked-issue and error states too in guest mode', () => {
+    useAuthStore.setState({ mode: 'guest' })
+    useDataStore.setState({ outbox: [op({ status: 'parked', error: 'Category not found' })] })
+    vi.mocked(getSyncStatusSnapshot).mockReturnValue({ ...idle, lastError: 'network' })
+    const { container } = renderBadge()
+    expect(container).toBeEmptyDOMElement()
   })
 })

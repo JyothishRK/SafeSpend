@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getBudgetSummary } from '@/shared/lib/budget'
+import { floorToWholeUnit, getBudgetSummary } from '@/shared/lib/budget'
 import type { Expense } from '@/types'
 
 let idCounter = 0
@@ -183,5 +183,43 @@ describe('getBudgetSummary', () => {
       expect(summary.safeToday).toBe(100)
       expect(summary.safeLeftToday).toBe(0)
     })
+  })
+
+  describe('hasHistory', () => {
+    const now = new Date(2026, 0, 15)
+
+    it('is false for a brand new budget with no expenses at all', () => {
+      const summary = getBudgetSummary([], 3100, now)
+      expect(summary.hasHistory).toBe(false)
+    })
+
+    it('is false when every expense this month is from today', () => {
+      const expenses = [makeExpense(30, '2026-01-15T08:00:00')]
+      const summary = getBudgetSummary(expenses, 3100, now)
+      expect(summary.hasHistory).toBe(false)
+    })
+
+    it('is true once an expense exists from a day before today', () => {
+      const expenses = [
+        makeExpense(100, '2026-01-14T08:00:00'),
+        makeExpense(30, '2026-01-15T08:00:00'),
+      ]
+      const summary = getBudgetSummary(expenses, 3100, now)
+      expect(summary.hasHistory).toBe(true)
+    })
+
+    it('ignores earlier expenses from a previous month', () => {
+      const expenses = [makeExpense(100, '2025-12-20T08:00:00')]
+      const summary = getBudgetSummary(expenses, 3100, now)
+      expect(summary.hasHistory).toBe(false)
+    })
+  })
+})
+
+describe('floorToWholeUnit', () => {
+  it('floors down to the whole major unit, never up', () => {
+    // 33.999 → 33, not 34
+    expect(floorToWholeUnit(3399.9)).toBe(3300)
+    expect(floorToWholeUnit(3300)).toBe(3300)
   })
 })

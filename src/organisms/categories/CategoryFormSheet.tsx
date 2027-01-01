@@ -11,7 +11,7 @@ import { Sheet, SheetContent } from '@/atoms/sheet'
 import { CATEGORY_COLORS, COLOR_KEYS } from '@/constants/colors'
 import { getIcon, ICON_KEYS } from '@/constants/icons'
 import { cn } from '@/shared/lib/cn'
-import { currencySymbol, toMajorString, toMinor } from '@/shared/lib/money'
+import { currencySymbol, hasThreeDecimals, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { toast } from '@/shared/stores/useToastStore'
@@ -62,11 +62,11 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
             name: category.name,
             icon: category.icon,
             color: category.color,
-            limit: limit ? toMajorString(limit) : '',
+            limit: limit ? toMajorString(limit, currency) : '',
           }
         : { name: '', icon: 'sparkles', color: 'teal', limit: '' },
     )
-  }, [open, category, form])
+  }, [open, category, form, currency])
 
   const onSubmit = (v: FormValues) => {
     const store = useDataStore.getState()
@@ -80,7 +80,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
     const input = { name: v.name.trim(), icon: v.icon, color: v.color as CategoryColor }
     const id = category ? category.id : store.addCategory(input).id
     if (category) store.updateCategory(category.id, input)
-    useSettingsStore.getState().setCategoryBudget(id, v.limit === '' ? null : toMinor(v.limit))
+    useSettingsStore.getState().setCategoryBudget(id, v.limit === '' ? null : toMinor(v.limit, currency))
     toast(category ? 'Category updated' : 'Category created', 'success')
     onOpenChange(false)
   }
@@ -125,7 +125,7 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                   id="cat-limit"
                   type="number"
                   inputMode="decimal"
-                  step="0.01"
+                  step={hasThreeDecimals(currency) ? '0.001' : '0.01'}
                   placeholder="No limit"
                   className="tnum"
                   style={{ paddingLeft: 25 + currencySymbol(currency).length * 11 }}
@@ -223,9 +223,10 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                   type="button"
                   variant="outline"
                   className="text-destructive"
+                  aria-label="Delete category"
                   onClick={() => setConfirmOpen(true)}
                 >
-                  <Trash2 />
+                  <Trash2 aria-hidden="true" />
                 </Button>
               )}
               <Button type="submit" size="lg" className="flex-1" disabled={form.formState.isSubmitting}>

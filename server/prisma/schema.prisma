@@ -66,7 +66,9 @@ model Expense {
   id            String    @id // client-generated UUID → offline-safe, idempotent creates
   userId        String
   categoryId    String
-  amount        BigInt // minor units (paise), > 0
+  amount        BigInt // hundredths of the main unit, such as paise
+  /// Third decimal, 0 to 9, for currencies that have one. See src/lib/amount.ts.
+  mils          Int       @default(0)
   title         String
   note          String?
   occurredAt    DateTime
@@ -94,7 +96,8 @@ model Expense {
 model Budget {
   userId    String
   month     String // "2026-07"
-  amount    BigInt // minor units
+  amount    BigInt // hundredths
+  mils      Int      @default(0) // third decimal
   carryOver Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -126,7 +129,8 @@ model NotificationSettings {
 model RecurringRule {
   id            String    @id @default(uuid())
   userId        String
-  amount        BigInt
+  amount        BigInt // hundredths
+  mils          Int       @default(0) // third decimal
   title         String
   note          String?
   categoryId    String

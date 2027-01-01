@@ -3,7 +3,9 @@ import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
 import { env } from './env.js'
+import { HttpError } from './lib/errors.js'
 import { ICON_ICO, ICON_PNG, ICON_SVG } from './lib/icon.js'
+import { MAINTENANCE_MESSAGE, RETRY_AFTER } from './lib/maintenance.js'
 import { PAGES, readOwner, readStyles, renderPage } from './lib/pages.js'
 import { errorHandler } from './middleware/errorHandler.js'
 import * as limits from './middleware/limits.js'
@@ -23,7 +25,8 @@ export function createApp() {
   const app = express()
   app.disable('x-powered-by')
   app.use(helmet())
-  app.use(cors({ origin: env.corsOrigin, credentials: true }))
+  // maxAge lets the browser reuse a preflight answer instead of asking again for every request. Chrome caps it at 2 hours.
+  app.use(cors({ origin: env.corsOrigin, credentials: true, maxAge: 86400 }))
   // Only a guest's snapshot and an offline outbox can be sizable.
   const smallBody = express.json({ limit: '100kb' })
   const largeBody = express.json({ limit: '2mb' })
@@ -33,6 +36,14 @@ export function createApp() {
     next()
   })
   app.use('/api/v1', limits.api)
+  // A 503 makes every version of the app keep its session and its unsaved changes, and try again later.
+  // After the rate limiter, not before: an outage is not a reason to let one client send requests unchecked.
+  if (env.maintenance) {
+    app.use('/api/v1', (_req, res) => {
+      res.set('Retry-After', RETRY_AFTER)
+      throw new HttpError('UNAVAILABLE', MAINTENANCE_MESSAGE)
+    })
+  }
   app.use((req, res, next) =>
     (/^\/api\/v1\/(auth\/guest\/upgrade|expenses\/batch)\/?$/i.test(req.path) ? largeBody : smallBody)(req, res, next),
   )

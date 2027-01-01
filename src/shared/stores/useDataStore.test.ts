@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DEFAULT_CATEGORIES } from '@/constants/categories'
+import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
 import { scheduleSync } from '@/shared/services/sync/outbox'
+import { useToastStore } from '@/shared/stores/useToastStore'
 import { migrateDataStore, useDataStore, type ExpenseInput } from './useDataStore'
 
 vi.mock('@/shared/services/sync/outbox', () => ({ scheduleSync: vi.fn() }))
@@ -100,5 +101,113 @@ describe('migrateDataStore', () => {
   it('still fills in outbox op status, as before', () => {
     const migrated = migrateDataStore({ outbox: [{ opId: 'a', entity: 'expense', op: 'create', payload: {}, ts: '' }] }, 0)
     expect(migrated.outbox[0].status).toBe('pending')
+  })
+})
+
+describe('addCategory', () => {
+  afterEach(() => {
+    useDataStore.setState({ categories: DEFAULT_CATEGORIES, outbox: [] })
+    vi.clearAllMocks()
+  })
+
+  it('sorts a new category after every existing one, not by creation time', () => {
+    const first = useDataStore.getState().addCategory({ name: 'Pets', icon: 'dog', color: 'amber' })
+    expect(first.sortOrder).toBe(10) // one past the highest default (9)
+    const second = useDataStore.getState().addCategory({ name: 'Gifts', icon: 'gift', color: 'rose' })
+    expect(second.sortOrder).toBe(11)
+  })
+})
+
+describe('deleteCategory', () => {
+  afterEach(() => {
+    useDataStore.setState({ categories: DEFAULT_CATEGORIES, expenses: [], recurringRules: [], outbox: [] })
+    vi.clearAllMocks()
+  })
+
+  it('reassigns both expenses and recurring rules to Others', () => {
+    const { addExpense, addRecurringRule, deleteCategory } = useDataStore.getState()
+    const { title, amount, paymentMethod } = input('Netflix')
+    const expense = addExpense({ title, amount, categoryId: 'cat-entertainment', occurredAt: new Date().toISOString(), paymentMethod, isRecurring: false })
+    const rule = addRecurringRule({ title, amount, categoryId: 'cat-entertainment', paymentMethod, frequency: 'monthly' })
+
+    deleteCategory('cat-entertainment')
+
+    const after = useDataStore.getState()
+    expect(after.categories.some((c) => c.id === 'cat-entertainment')).toBe(false)
+    expect(after.expenses.find((e) => e.id === expense.id)?.categoryId).toBe(FALLBACK_CATEGORY_ID)
+    expect(after.recurringRules.find((r) => r.id === rule.id)?.categoryId).toBe(FALLBACK_CATEGORY_ID)
+  })
+})
+
+describe('cross-tab sync', () => {
+  afterEach(() => {
+    useDataStore.setState({ expenses: [], categories: DEFAULT_CATEGORIES, recurringRules: [], budgets: {}, outbox: [] })
+    vi.clearAllMocks()
+  })
+
+  it('merges another tab\'s write instead of being overwritten by it', () => {
+    const mine = useDataStore.getState().addExpense(input('mine'))
+    const theirsPayload: ExpenseInput & { id: string; createdAt: string; updatedAt: string } = {
+      ...input('theirs'),
+      id: 'expense-from-other-tab',
+      createdAt: new Date(Date.now() + 1000).toISOString(),
+      updatedAt: new Date(Date.now() + 1000).toISOString(),
+    }
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'safespend-data',
+        newValue: JSON.stringify({
+          state: { expenses: [theirsPayload], categories: DEFAULT_CATEGORIES, recurringRules: [], budgets: {} },
+          version: 1,
+        }),
+      }),
+    )
+
+    const ids = useDataStore.getState().expenses.map((e) => e.id)
+    expect(ids).toEqual(expect.arrayContaining([mine.id, 'expense-from-other-tab']))
+  })
+
+  it('keeps the newer side when the same record changed in both tabs', () => {
+    const mine = useDataStore.getState().addExpense(input('mine'))
+    const staleCopy = { ...useDataStore.getState().expenses[0]!, title: 'stale from other tab', updatedAt: new Date(0).toISOString() }
+
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: 'safespend-data',
+        newValue: JSON.stringify({
+          state: { expenses: [staleCopy], categories: DEFAULT_CATEGORIES, recurringRules: [], budgets: {} },
+          version: 1,
+        }),
+      }),
+    )
+
+    expect(useDataStore.getState().expenses.find((e) => e.id === mine.id)?.title).toBe('mine')
+  })
+
+  it('ignores a storage event for an unrelated key', () => {
+    useDataStore.getState().addExpense(input('mine'))
+    const before = useDataStore.getState().expenses
+
+    window.dispatchEvent(new StorageEvent('storage', { key: 'safespend-auth', newValue: '{}' }))
+
+    expect(useDataStore.getState().expenses).toBe(before)
+  })
+})
+
+describe('storage quota handling', () => {
+  afterEach(() => {
+    useDataStore.setState({ expenses: [], outbox: [] })
+    vi.restoreAllMocks()
+    useToastStore.setState({ toasts: [] })
+  })
+
+  it('warns the user instead of silently dropping the write', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota exceeded', 'QuotaExceededError')
+    })
+
+    expect(() => useDataStore.getState().addExpense(input('big import'))).not.toThrow()
+    expect(useToastStore.getState().toasts.some((t) => t.variant === 'error')).toBe(true)
   })
 })

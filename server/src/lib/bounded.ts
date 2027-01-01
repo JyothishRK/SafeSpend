@@ -13,11 +13,6 @@ export function boundedArray<T extends z.ZodType>(item: T, max: number, message 
  * which is 9,000 amounts of this size.
  */
 export const MAX_MINOR = 1_000_000_000_000
-export const amountMinor = z
-  .number()
-  .int()
-  .positive('Amount must be greater than 0')
-  .max(MAX_MINOR, 'Amount must be 10,000,000,000 or less')
 /** When a rule is next due. The hourly job counts on from here, so it cannot start centuries ago. */
 export const dueAt = z
   .string()

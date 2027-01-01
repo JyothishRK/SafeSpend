@@ -1,15 +1,16 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { amountMinor, CONTROL_CHARS_MESSAGE, idText, noControlChars, uuidText } from '../lib/bounded.js'
+import { CONTROL_CHARS_MESSAGE, idText, noControlChars, uuidText } from '../lib/bounded.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { dayOfMonthAt, initialNextRun } from '../lib/recurring.js'
 import { prisma } from '../lib/prisma.js'
 import { assertRoom } from '../lib/quota.js'
 import { settingsOf } from '../lib/settings.js'
+import { amountFields, storedAmount } from '../lib/storedAmount.js'
 import { requireAuth } from '../middleware/auth.js'
 
 const ruleFields = z.object({
-  amount: amountMinor,
+  ...amountFields,
   title: z.string().trim().min(1).max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE),
   note: z.string().max(500).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   categoryId: idText,
@@ -49,7 +50,7 @@ recurringRouter.get('/', async (req, res) => {
 // Idempotent when the client supplies its own id: replaying a create returns
 // the stored rule, matching POST /expenses so offline callers can retry safely.
 recurringRouter.post('/', async (req, res) => {
-  const input = ruleBody.extend({ id: uuidText.optional() }).parse(req.body)
+  const { amount, thousandths, ...input } = ruleBody.extend({ id: uuidText.optional() }).parse(req.body)
   if (input.id) {
     const existing = await prisma.recurringRule.findUnique({ where: { id: input.id } })
     if (existing) {
@@ -70,6 +71,7 @@ recurringRouter.post('/', async (req, res) => {
     data: {
       userId: req.userId,
       ...input,
+      ...storedAmount({ amount, thousandths }),
       note: input.note ?? null,
       merchant: input.merchant ?? null,
       dayOfMonth:
@@ -83,7 +85,7 @@ recurringRouter.post('/', async (req, res) => {
 })
 
 recurringRouter.put('/:id', async (req, res) => {
-  const input = rulePatch.parse(req.body)
+  const { amount, thousandths, ...input } = rulePatch.parse(req.body)
   const existing = await prisma.recurringRule.findFirst({
     where: { id: req.params.id, userId: req.userId, deletedAt: null },
   })
@@ -93,6 +95,7 @@ recurringRouter.put('/:id', async (req, res) => {
     where: { id: existing.id },
     data: {
       ...input,
+      ...(amount !== undefined && storedAmount({ amount, thousandths }, existing)),
       note: input.note === undefined ? undefined : (input.note ?? null),
       merchant: input.merchant === undefined ? undefined : (input.merchant ?? null),
       syncedAt: new Date(),

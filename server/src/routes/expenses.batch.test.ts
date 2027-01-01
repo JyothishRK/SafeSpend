@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const m = vi.hoisted(() => {
   const fn = () => ({
     findMany: vi.fn(),
+    findUnique: vi.fn(),
     count: vi.fn(),
     createMany: vi.fn(),
     upsert: vi.fn(),
