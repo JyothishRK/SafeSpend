@@ -243,7 +243,7 @@ export function ExpenseFormSheet() {
     toast(
       summary.status === 'over'
         ? `Saved — you're over budget by ${formatMoney(summary.overspent, currency)}`
-        : safeLeft > 0
+        : safeLeft >= 0
           ? `Saved — ${formatMoney(safeLeft, currency)} still safe to spend today`
           : "Saved — today's allowance is used up",
       summary.status === 'over' ? 'error' : 'success',
