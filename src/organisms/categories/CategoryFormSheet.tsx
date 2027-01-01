@@ -223,9 +223,10 @@ export function CategoryFormSheet({ open, onOpenChange, category, canDelete }: C
                   type="button"
                   variant="outline"
                   className="text-destructive"
+                  aria-label="Delete category"
                   onClick={() => setConfirmOpen(true)}
                 >
-                  <Trash2 />
+                  <Trash2 aria-hidden="true" />
                 </Button>
               )}
               <Button type="submit" size="lg" className="flex-1" disabled={form.formState.isSubmitting}>

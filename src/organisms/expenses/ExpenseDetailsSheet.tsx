@@ -2,11 +2,11 @@ import { format, parseISO } from 'date-fns'
 import { CalendarClock, ChevronRight, MapPin, Pencil, Store, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { CategoryIcon } from '@/molecules/CategoryIcon'
+import { MoneyTicker } from '@/molecules/MoneyTicker'
 import { Badge } from '@/atoms/badge'
 import { Button } from '@/atoms/button'
 import { Sheet, SheetContent } from '@/atoms/sheet'
 import { paymentLabel } from '@/constants/payments'
-import { formatMoney } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
 import { deleteExpenseWithUndo } from '@/shared/stores/useToastStore'
@@ -35,7 +35,9 @@ export function ExpenseDetailsSheet() {
             <div className="pt-2">
               <div className="flex flex-col items-center pb-6 text-center">
                 <CategoryIcon category={category} size="lg" />
-                <p className="num-display mt-4 text-[48px]">{formatMoney(expense.amount, currency)}</p>
+                <p className="@container mt-4 max-w-full">
+                  <MoneyTicker amount={expense.amount} currency={currency} className="num-display text-[48px]" fit={48} />
+                </p>
                 <p className="mt-2 max-w-full truncate text-[15px] font-medium">{expense.title}</p>
                 <div className="mt-3 flex flex-wrap justify-center gap-1.5">
                   <Badge variant="muted">{category?.name ?? 'Others'}</Badge>

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { idText, uuidText } from '../lib/bounded.js'
+import { CONTROL_CHARS_MESSAGE, idText, noControlChars, uuidText } from '../lib/bounded.js'
 import { HttpError, ok } from '../lib/errors.js'
 import { dayOfMonthAt, initialNextRun } from '../lib/recurring.js'
 import { prisma } from '../lib/prisma.js'
@@ -11,11 +11,11 @@ import { requireAuth } from '../middleware/auth.js'
 
 const ruleFields = z.object({
   ...amountFields,
-  title: z.string().trim().min(1).max(120),
-  note: z.string().max(500).nullish(),
+  title: z.string().trim().min(1).max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE),
+  note: z.string().max(500).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   categoryId: idText,
   paymentMethod: z.enum(['cash', 'upi', 'card', 'netbanking', 'wallet', 'other']),
-  merchant: z.string().max(120).nullish(),
+  merchant: z.string().max(120).refine(noControlChars, CONTROL_CHARS_MESSAGE).nullish(),
   frequency: z.enum(['daily', 'weekly', 'monthly']),
   interval: z.number().int().min(1).max(12),
   dayOfWeek: z.number().int().min(0).max(6).optional(),
@@ -78,6 +78,7 @@ recurringRouter.post('/', async (req, res) => {
         input.dayOfMonth ??
         (input.frequency === 'monthly' ? dayOfMonthAt(new Date(), (await settingsOf(req.userId)).timeZone) : null),
       nextRunAt,
+      syncedAt: new Date(),
     },
   })
   ok(res, { rule }, 201)
@@ -97,6 +98,7 @@ recurringRouter.put('/:id', async (req, res) => {
       ...(amount !== undefined && storedAmount({ amount, thousandths }, existing)),
       note: input.note === undefined ? undefined : (input.note ?? null),
       merchant: input.merchant === undefined ? undefined : (input.merchant ?? null),
+      syncedAt: new Date(),
     },
   })
   ok(res, { rule })
@@ -109,7 +111,7 @@ recurringRouter.delete('/:id', async (req, res) => {
   if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
   await prisma.recurringRule.update({
     where: { id: existing.id },
-    data: { deletedAt: new Date(), active: false },
+    data: { deletedAt: new Date(), active: false, syncedAt: new Date() },
   })
   res.status(204).end()
 })
@@ -121,7 +123,7 @@ recurringRouter.post('/:id/pause', async (req, res) => {
   if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
   const rule = await prisma.recurringRule.update({
     where: { id: existing.id },
-    data: { active: false },
+    data: { active: false, syncedAt: new Date() },
   })
   ok(res, { rule })
 })
@@ -133,7 +135,7 @@ recurringRouter.post('/:id/resume', async (req, res) => {
   if (!existing) throw new HttpError('NOT_FOUND', 'Recurring rule not found')
   const rule = await prisma.recurringRule.update({
     where: { id: existing.id },
-    data: { active: true },
+    data: { active: true, syncedAt: new Date() },
   })
   ok(res, { rule })
 })

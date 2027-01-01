@@ -16,6 +16,24 @@ export function monthRange(date: Date): { start: Date; end: Date } {
   }
 }
 
+/**
+ * What is still safe to spend today, as the app and Claude show it: the month's budget left before today,
+ * shared over the days that remain (today included), less what was already spent today.
+ * `date` is the day of the month and `days` the days in it. Never negative.
+ */
+export function safeLeftToday(
+  budget: number,
+  spentMonth: number,
+  spentToday: number,
+  date: number,
+  days: number,
+  currency = '',
+): number {
+  const before = tidy(spentMonth - spentToday)
+  const safeToday = Math.max(0, floorAmount((budget - before) / (days - date + 1), currency))
+  return Math.max(0, safeToday - spentToday)
+}
+
 export interface BudgetSummary {
   month: string
   budget: number
@@ -30,6 +48,12 @@ export interface BudgetSummary {
   utilization: number
   projectedSpend: number
   status: 'no-budget' | 'under' | 'warning' | 'over'
+  /**
+   * Whether there's at least one expense from a day before today. Every day
+   * with no expenses otherwise counts as a zero-spend day in `savings`,
+   * which looks like real savings for a brand new budget with no history.
+   */
+  hasHistory: boolean
 }
 
 export function budgetSummary(
@@ -38,6 +62,7 @@ export function budgetSummary(
   spentToday: number,
   now: Date,
   currency = '',
+  hasHistory = true,
 ): BudgetSummary {
   const b = budget ?? 0
   const remainingBudget = tidy(b - spentMonth)
@@ -64,5 +89,6 @@ export function budgetSummary(
     utilization,
     projectedSpend,
     status,
+    hasHistory,
   }
 }
