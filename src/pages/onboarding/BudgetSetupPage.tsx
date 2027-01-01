@@ -7,7 +7,7 @@ import { defaultBudgetMinor } from '@/constants/currencies'
 import { CurrencySelect } from '@/molecules/CurrencySelect'
 import { monthKey, monthLabel } from '@/shared/lib/dates'
 import { floorAmount } from '@/shared/lib/amount'
-import { amountProblem, currencySymbol, formatMoney, hasThreeDecimals, toMinor } from '@/shared/lib/money'
+import { amountProblem, currencySymbol, formatMoney, hasThreeDecimals, toMajorString, toMinor } from '@/shared/lib/money'
 import { scheduleSync } from '@/shared/services/sync/outbox'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { useDataStore } from '@/shared/stores/useDataStore'
@@ -23,7 +23,11 @@ export default function BudgetSetupPage() {
   const setCurrency = useSettingsStore((s) => s.setCurrency)
   const setBudget = useDataStore((s) => s.setBudget)
   const hasBudget = useDataStore((s) => Boolean(s.budgets[monthKey(new Date())]))
-  const [value, setValue] = useState('')
+  // Pre-filled with a real, editable default so the field never just shows a
+  // placeholder that looks filled in but isn't (see F39): a first-time guest
+  // who doesn't touch the field can still submit a valid budget.
+  const [value, setValue] = useState(() => toMajorString(defaultBudgetMinor(currency), currency))
+  const [dirty, setDirty] = useState(false)
   const [touched, setTouched] = useState(false)
   const navigate = useNavigate()
 
@@ -66,7 +70,10 @@ export default function BudgetSetupPage() {
             min="1"
             placeholder={(startWith / 100).toLocaleString(currency === 'INR' ? 'en-IN' : undefined)}
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={(e) => {
+              setValue(e.target.value)
+              setDirty(true)
+            }}
             aria-label="Monthly budget"
             className="num-display h-20 rounded-card text-[40px]"
             style={{ paddingLeft: 28 + symbol.length * 20 }}
@@ -77,6 +84,7 @@ export default function BudgetSetupPage() {
             value={currency}
             onChange={(code) => {
               setCurrency(code)
+              if (!dirty) setValue(toMajorString(defaultBudgetMinor(code), code))
               scheduleSync()
             }}
           />
@@ -87,7 +95,11 @@ export default function BudgetSetupPage() {
         {(touched || minor > 0) && problem && (
           <p role="alert" className="text-center text-[12px] text-destructive">{problem}</p>
         )}
-        <Button type="submit" size="lg" className="mt-6 h-12 w-full" disabled={problem !== null}>
+        {/* Not disabled by `problem`: a disabled button swallows the click
+            entirely, so a person who clears the field sees nothing happen
+            (see F39). Submitting with an invalid amount now always shows
+            the inline error instead of silently doing nothing. */}
+        <Button type="submit" size="lg" className="mt-6 h-12 w-full">
           Start tracking
         </Button>
         <button
