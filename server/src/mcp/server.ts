@@ -17,7 +17,7 @@ import { columnsOf, exact, summed } from '../lib/storedAmount.js'
 import { addDays, dayKey, isTimeZone, zonedInstant } from '../lib/zonedTime.js'
 import { mcpWritesPerHour } from '../middleware/limits.js'
 import { assertUniqueName, nextSortOrder } from '../routes/categories.js'
-import { expenseBody, toRow } from '../routes/expenses.js'
+import { expenseBody, softDeleteCategory, toRow } from '../routes/expenses.js'
 import { categoriesOf, currencyOf, getOverview, getSummary, inDays, namesFrom, view, type ExpenseRow } from './data.js'
 
 const DUPLICATE_WINDOW_MS = 60_000
@@ -352,6 +352,37 @@ export function buildServer(userId: string) {
           data: { userId, id: randomUUID(), name, icon, color, sortOrder: await nextSortOrder(userId) },
         })
         return { created: true, categories: (await categoriesOf(userId)).map((c) => c.name) }
+      }),
+  )
+
+  server.registerTool(
+    'delete_category',
+    {
+      title: 'Delete category',
+      description:
+        'Delete a category. Its expenses and recurring expenses move to another category, "Others" by default. "Others" itself cannot be deleted.',
+      inputSchema: {
+        name: categoryName,
+        reassign_to: categoryName.optional().describe('Where its expenses and recurring expenses move. Defaults to "Others".'),
+      },
+      annotations: changes,
+    },
+    ({ name, reassign_to }) =>
+      run(async () => {
+        const categories = await categoriesOf(userId)
+        const find = (wanted: string) => categories.find((c) => c.name.toLowerCase() === wanted.trim().toLowerCase())
+        const listNames = () => categories.map((c) => c.name).join(', ')
+        const category = find(name)
+        if (!category) throw invalid(`No such category. Use one of: ${listNames()}`)
+        let targetId: string | undefined
+        if (reassign_to) {
+          const target = find(reassign_to)
+          if (!target) throw invalid(`No such category. Use one of: ${listNames()}`)
+          targetId = target.id
+        }
+        countWrite(userId)
+        await softDeleteCategory(userId, category.id, targetId)
+        return { deleted: true, name: category.name, categories: (await categoriesOf(userId)).map((c) => c.name) }
       }),
   )
 

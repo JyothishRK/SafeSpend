@@ -122,7 +122,7 @@ async function connect(token) {
 }
 const call = await connect(mine.access_token)
 const tools = await call('tools')
-assert.deepEqual(tools.map((t) => t.name).sort(), ['add_expense', 'add_recurring_expense', 'create_category', 'delete_expense', 'get_overview', 'get_spending_summary', 'list_categories', 'list_expenses', 'list_recurring_expenses', 'set_budget', 'stop_recurring_expense', 'update_expense', 'update_settings'])
+assert.deepEqual(tools.map((t) => t.name).sort(), ['add_expense', 'add_recurring_expense', 'create_category', 'delete_category', 'delete_expense', 'get_overview', 'get_spending_summary', 'list_categories', 'list_expenses', 'list_recurring_expenses', 'set_budget', 'stop_recurring_expense', 'update_expense', 'update_settings'])
 for (const t of tools) {
   assert.ok(t.title && t.name.length <= 64 && t.description, t.name)
   const h = t.annotations
@@ -189,6 +189,24 @@ step('edits, searches and sums up')
 
 assert.ok((await call('create_category', { name: 'Coffee', icon: 'coffee' })).categories.includes('Coffee'))
 assert.match((await call('create_category', { name: 'coffee' })).error, /already/)
+const cappuccino = await call('add_expense', { amount: 30, title: 'Cappuccino', category: 'Coffee' })
+assert.equal(cappuccino.expense.category, 'Coffee')
+assert.match((await call('delete_category', { name: 'Others' })).error, /cannot be deleted/)
+assert.match((await call('delete_category', { name: 'Nope' })).error, /No such category/)
+const coffeeGone = await call('delete_category', { name: 'Coffee' })
+assert.deepEqual([coffeeGone.deleted, coffeeGone.name], [true, 'Coffee'])
+assert.ok(!coffeeGone.categories.includes('Coffee'))
+const cappuccinoAfter = await call('list_expenses', { search: 'Cappuccino' })
+assert.equal(cappuccinoAfter.expenses[0].category, 'Others')
+assert.ok((await call('create_category', { name: 'Tea', icon: 'coffee' })).categories.includes('Tea'))
+const gingerTea = await call('add_expense', { amount: 20, title: 'Ginger tea', category: 'Tea' })
+assert.equal((await call('delete_category', { name: 'Tea', reassign_to: 'Food' })).deleted, true)
+assert.equal((await call('list_expenses', { search: 'Ginger tea' })).expenses[0].category, 'Food')
+assert.match((await call('delete_category', { name: 'Food', reassign_to: 'Food' })).error, /Choose another/)
+await call('delete_expense', { id: cappuccinoAfter.expenses[0].id })
+await call('delete_expense', { id: gingerTea.expense.id })
+step('creates and deletes categories, reassigning their expenses')
+
 const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10)
 const rent = await call('add_recurring_expense', { amount: 15000, title: 'Rent', category: 'Bills', frequency: 'monthly', first_date: tomorrow })
 assert.equal(rent.recurring.next_date, tomorrow)
