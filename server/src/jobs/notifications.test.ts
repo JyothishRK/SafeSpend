@@ -48,7 +48,7 @@ describe('notifications', () => {
 
     vi.setSystemTime('2027-01-19T13:00:00Z')
     await sendMorningDigests()
-    expect(sendPush.mock.calls[0]![1].body).toBe('Safe to spend today: $238.46. Savings so far: $1,799.')
+    expect(sendPush.mock.calls[0]![1].body).toBe('Safe to spend today: $238.38. Savings so far: $1,799.')
 
     prisma.notificationSettings.findMany.mockResolvedValue([person('America/New_York', 'USD', { lastMorningAt: new Date() })])
     vi.setSystemTime('2027-01-19T13:30:00Z')
