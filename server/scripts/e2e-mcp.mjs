@@ -266,6 +266,30 @@ for (const path of ['/expenses', '/budget', '/recurring', '/dashboard', '/analyt
 for (const format of ['csv', 'xlsx', 'pdf']) assert.equal((await fetch(`${BASE}/api/v1/export?format=${format}`, { headers: theirApp })).status, 200)
 step('keeps amounts beyond 32 bits exact')
 
+// Kuwait, Bahrain, Oman, Jordan, Tunisia and Libya have a third decimal; everyone else keeps two
+await theirs('update_settings', { currency: 'KWD', time_zone: 'Asia/Kuwait' })
+assert.equal((await theirs('set_budget', { amount: 500.255 })).budget, 500.255)
+const fuel = await theirs('add_expense', { amount: 1.255, title: 'Fuel' })
+assert.equal(fuel.expense.amount, 1.255)
+assert.equal((await theirs('list_expenses')).expenses.find((e) => e.id === fuel.expense.id).amount, 1.255)
+assert.equal((await theirs('update_expense', { id: fuel.expense.id, amount: 2.255 })).expense.amount, 2.255)
+const kwdRule = await theirs('add_recurring_expense', { amount: 3.255, title: 'Parking', frequency: 'monthly', first_date: firstOfNext })
+assert.equal(kwdRule.recurring.amount, 3.255)
+const kwdCsv = await (await fetch(`${BASE}/api/v1/export`, { headers: theirApp })).text()
+assert.match(kwdCsv, /2\.255/)
+const kwdSynced = await (await fetch(`${BASE}/api/v1/sync`, { headers: theirApp })).json()
+assert.ok(kwdSynced.data.expenses.find((e) => e.id === fuel.expense.id).thousandths === 2255)
+// An app from before the third decimal, sending amount alone, keeps the exact value when nothing changed
+const fuelRow = kwdSynced.data.expenses.find((e) => e.id === fuel.expense.id)
+const { thousandths: _dropped, ...fuelWire } = fuelRow
+const untouched = await json('/api/v1/expenses/batch', { operations: [{ opId: randomUUID(), entity: 'expense', op: 'update', ts: new Date().toISOString(), payload: fuelWire }] }, other.app).then((r) => r.json())
+assert.equal(untouched.data.results[0].ok, true)
+assert.equal((await theirs('list_expenses')).expenses.find((e) => e.id === fuel.expense.id).amount, 2.255, 'amount alone, unchanged, keeps the third decimal')
+// Switching back to a two-decimal currency does not change what is stored
+await theirs('update_settings', { currency: 'USD' })
+assert.equal((await theirs('list_expenses')).expenses.find((e) => e.id === fuel.expense.id).amount, 2.255)
+step('keeps a third decimal for Kuwait, Bahrain, Oman, Jordan, Tunisia and Libya')
+
 const refresh = (t) => formPost(as.token_endpoint, { grant_type: 'refresh_token', client_id, refresh_token: t })
 const next = await (await refresh(mine.refresh_token)).json()
 assert.notEqual(next.refresh_token, mine.refresh_token)

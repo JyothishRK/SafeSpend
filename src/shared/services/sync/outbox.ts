@@ -6,7 +6,9 @@
  * is online AND authenticated AND remote mode is active. In local/guest mode
  * it is dormant — the queue simply accumulates until an account exists.
  */
+import { toWire } from '@/shared/lib/amount'
 import { isApiEnabled } from '@/shared/services/api/client'
+import { isMaintenance, subscribeMaintenance } from '@/shared/services/maintenance'
 import { syncApi } from '@/shared/services/api/endpoints'
 import { pushSettings } from '@/shared/services/sync/settings'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
@@ -84,6 +86,18 @@ function flashSynced() {
 const PUSH_CHUNK = 25
 
 /**
+ * The app keeps one `amount` number, which can carry a third decimal as a tenth of a minor unit
+ * (125.5). The wire format the server expects is the whole minor units plus the full thousandths,
+ * so that a server from before the third decimal, reading `amount` alone, still gets the right value.
+ */
+function toWirePayload(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object' || typeof (payload as { amount?: unknown }).amount !== 'number') {
+    return payload
+  }
+  return { ...payload, ...toWire((payload as { amount: number }).amount) }
+}
+
+/**
  * Bound to the account a sync started under: `isCurrent` is checked after every
  * await, and `accessToken` is sent explicitly instead of letting the request
  * interceptor read whatever token is live *when the request goes out* — both
@@ -96,7 +110,7 @@ async function pushOutbox(accessToken: string | undefined, isCurrent: () => bool
 
   // Sequential: ops are order-dependent. A throw leaves the remaining chunks queued.
   for (let i = 0; i < pending.length; i += PUSH_CHUNK) {
-    const chunk = pending.slice(i, i + PUSH_CHUNK)
+    const chunk = pending.slice(i, i + PUSH_CHUNK).map((op) => ({ ...op, payload: toWirePayload(op.payload) }))
     const results = accessToken ? await syncApi.pushBatch(chunk, accessToken) : await syncApi.pushBatch(chunk)
     // The session moved on while this request was in flight — these results
     // are no longer ours to apply, and nothing further should be pushed.
@@ -139,7 +153,7 @@ let syncRun: Promise<void> | null = null
  * LWW-merge server rows into the local store.
  */
 export async function syncWithServer(): Promise<void> {
-  if (!isApiEnabled || status.syncing || !navigator.onLine) return
+  if (!isApiEnabled || status.syncing || !navigator.onLine || isMaintenance()) return
   const auth = useAuthStore.getState()
   if (auth.mode !== 'authenticated') return
 
@@ -240,6 +254,7 @@ export function initSync() {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') void syncWithServer()
   })
+  subscribeMaintenance(() => void syncWithServer())
   useAuthStore.subscribe((s, prev) => {
     if (s.mode === 'authenticated' && prev.mode !== 'authenticated') void syncWithServer()
   })

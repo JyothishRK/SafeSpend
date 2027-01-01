@@ -1,15 +1,19 @@
+import { hasThreeDecimals } from './amount'
+
 /** Format integer minor units as a currency string, e.g. 1250000 → "₹12,500". */
 export function formatMoney(minor: number, currency = 'INR', compact = false): string {
   const major = minor / 100
   const locale = currency === 'INR' ? 'en-IN' : undefined
-  // Yen and won have no smaller unit, though every amount is stored in hundredths.
+  // Yen and won have no smaller unit; the six dinar-like currencies have a third decimal.
   const { maximumFractionDigits } = new Intl.NumberFormat(locale, { style: 'currency', currency }).resolvedOptions()
-  const hasPaise = Math.round(minor) % 100 !== 0 && maximumFractionDigits !== 0
+  const digits = hasThreeDecimals(currency) ? 3 : (maximumFractionDigits ?? 2)
+  // Rounded to the currency's own smallest unit, so a third-decimal currency with none set shows no decimals either.
+  const hasFraction = !Number.isInteger(Math.round(major * 10 ** digits) / 10 ** digits)
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency,
-    minimumFractionDigits: hasPaise ? 2 : 0,
-    maximumFractionDigits: hasPaise ? 2 : 0,
+    minimumFractionDigits: hasFraction ? digits : 0,
+    maximumFractionDigits: hasFraction ? digits : 0,
     ...(compact && major >= 100000 ? { notation: 'compact' as const } : {}),
   }).format(major)
 }
@@ -31,11 +35,14 @@ export function currencySymbol(currency = 'INR'): string {
   return parts.find((p) => p.type === 'currency')?.value ?? currency
 }
 
-/** Parse a user-entered decimal string ("125.50") into minor units (12550). */
-export function toMinor(input: string | number): number {
+/**
+ * Parse a user-entered decimal string ("125.50") into minor units (12550). A third decimal, where the
+ * currency has one ("1.255" in KWD), is kept as a tenth of a minor unit (1255.0 → stored with a `mils` digit).
+ */
+export function toMinor(input: string | number, currency = 'INR'): number {
   const n = typeof input === 'number' ? input : parseFloat(input)
   if (Number.isNaN(n)) return 0
-  return Math.round(n * 100)
+  return hasThreeDecimals(currency) ? Math.round(n * 1000) / 10 : Math.round(n * 100)
 }
 
 /** The most that one amount can be, in minor units: the same as the server's. */
@@ -47,8 +54,11 @@ export function amountProblem(minor: number): string | null {
   return minor > MAX_MINOR ? `Amount must be ${(MAX_MINOR / 100).toLocaleString('en-US')} or less` : null
 }
 
-/** Minor units → decimal string for form inputs ("125.5"). */
-export function toMajorString(minor: number): string {
+/** Minor units → decimal string for form inputs ("125.5", or "1.255" for a currency with a third decimal). */
+export function toMajorString(minor: number, currency = 'INR'): string {
   const major = minor / 100
-  return Number.isInteger(major) ? String(major) : major.toFixed(2)
+  if (Number.isInteger(major)) return String(major)
+  return major.toFixed(hasThreeDecimals(currency) ? 3 : 2)
 }
+
+export { hasThreeDecimals } from './amount'

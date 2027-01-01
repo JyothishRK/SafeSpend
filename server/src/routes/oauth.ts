@@ -16,6 +16,7 @@ import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError } from '../lib/errors.js'
 import { ICON_SVG } from '../lib/icon.js'
 import { canSendMail } from '../lib/mail.js'
+import { RETRY_AFTER } from '../lib/maintenance.js'
 import { checkLogin } from '../lib/password.js'
 import { prisma } from '../lib/prisma.js'
 import { endSession, renewSession, startSession } from '../lib/refresh.js'
@@ -88,6 +89,19 @@ oauthRouter.get('/.well-known/oauth-authorization-server', (_req, res) => {
     code_challenge_methods_supported: ['S256'],
   })
 })
+
+// ---------- Maintenance ----------
+// Not "invalid_grant", which would make Claude forget the sign-in.
+if (env.maintenance) {
+  oauthRouter.use(['/oauth/authorize', '/forgot-password'], (_req, res) => {
+    res.set('Retry-After', RETRY_AFTER)
+    sendPage(res, 503, '<div class="card plain"><h1>We\'ll be right back</h1><p>SafeSpend is down for maintenance. Try again in a few minutes.</p></div>', 'SafeSpend')
+  })
+  oauthRouter.use(['/oauth/token', '/oauth/revoke'], (_req, res) => {
+    res.set('Retry-After', RETRY_AFTER)
+    oauthError(res, 503, 'temporarily_unavailable', 'SafeSpend is down for maintenance')
+  })
+}
 
 // ---------- Registration ----------
 const registration = z.object({

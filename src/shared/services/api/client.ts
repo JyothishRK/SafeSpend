@@ -1,4 +1,5 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
+import { checkMaintenance, isMaintenance } from '@/shared/services/maintenance'
 import { useAuthStore } from '@/shared/stores/useAuthStore'
 import { toast } from '@/shared/stores/useToastStore'
 
@@ -71,6 +72,7 @@ api.interceptors.response.use(
   },
   (error: AxiosError) => {
     clearWakeTimer(error.config as WakeTimerConfig | undefined)
+    if (!error.response || error.response.status >= 500) void checkMaintenance()
     return Promise.reject(error)
   }
 )
@@ -178,6 +180,7 @@ export function apiErrorMessage(err: unknown): string {
   if (axios.isAxiosError(err)) {
     const data = err.response?.data as { error?: { message?: string } } | undefined
     if (data?.error?.message) return data.error.message
+    if (isMaintenance()) return 'SafeSpend is down for maintenance. Please try again in a few minutes.'
     if (!err.response) return "Couldn't reach the server. Check your connection."
   }
   return 'Something went wrong. Please try again.'

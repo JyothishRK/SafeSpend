@@ -1,7 +1,7 @@
 import { Router, type Request, type Response } from 'express'
 import { z } from 'zod'
 import { env } from '../env.js'
-import { amountMinor, boundedArray, dueAt, idText, styleText, uuidText } from '../lib/bounded.js'
+import { boundedArray, dueAt, idText, styleText, uuidText } from '../lib/bounded.js'
 import { currencyForZone, isCurrency } from '../lib/currencies.js'
 import { DEFAULT_CATEGORIES } from '../lib/defaultCategories.js'
 import { HttpError, ok } from '../lib/errors.js'
@@ -14,6 +14,7 @@ import { endSession, renewSession, startSession } from '../lib/refresh.js'
 import { forgetSessions } from '../lib/sessions.js'
 import { newOpaqueToken, sha256, signAccessToken } from '../lib/tokens.js'
 import { isTimeZone } from '../lib/zonedTime.js'
+import { amountFields, storedAmount } from '../lib/storedAmount.js'
 import { clientIp } from '../middleware/rateLimit.js'
 import * as limits from '../middleware/limits.js'
 
@@ -48,7 +49,7 @@ const snapshotSchema = z.object({
   expenses: boundedArray(
     z.object({
       id: uuidText,
-      amount: amountMinor,
+      ...amountFields,
       title: cut(120).pipe(z.string().min(1)),
       note: cut(500).optional(),
       categoryId: idText,
@@ -75,13 +76,13 @@ const snapshotSchema = z.object({
     QUOTAS.category,
   ),
   budgets: boundedArray(
-    z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), amount: amountMinor }),
+    z.object({ month: z.string().regex(/^\d{4}-\d{2}$/), ...amountFields }),
     600,
   ),
   recurringRules: boundedArray(
       z.object({
         id: uuidText,
-        amount: amountMinor,
+        ...amountFields,
         title: cut(120).pipe(z.string().min(1)),
         note: cut(500).optional(),
         categoryId: idText,
@@ -210,8 +211,9 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
     await tx.category.createMany({ data: categories.map((c) => ({ ...c, userId: created.id })) })
     const validExpenses = snapshot.expenses.filter((e) => categoryIds.has(e.categoryId))
     await tx.expense.createMany({
-      data: validExpenses.map((e) => ({
+      data: validExpenses.map(({ thousandths, ...e }) => ({
         ...e,
+        ...storedAmount({ amount: e.amount, thousandths }),
         userId: created.id,
         occurredAt: new Date(e.occurredAt),
         createdAt: new Date(e.createdAt),
@@ -219,12 +221,13 @@ authRouter.post('/guest/upgrade', limits.signUps, async (req, res) => {
       })),
     })
     await tx.budget.createMany({
-      data: snapshot.budgets.map((b) => ({ ...b, userId: created.id })),
+      data: snapshot.budgets.map(({ month, ...wire }) => ({ month, ...storedAmount(wire), userId: created.id })),
     })
     const validRules = snapshot.recurringRules.filter((r) => categoryIds.has(r.categoryId))
     await tx.recurringRule.createMany({
-      data: validRules.map((r) => ({
+      data: validRules.map(({ thousandths, ...r }) => ({
         ...r,
+        ...storedAmount({ amount: r.amount, thousandths }),
         userId: created.id,
         dayOfMonth:
           r.dayOfMonth ??

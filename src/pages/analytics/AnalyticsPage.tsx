@@ -87,8 +87,8 @@ export default function AnalyticsPage() {
   const refMonth = monthKey(refDate)
   const budget = budgets[refMonth]?.amount
   const summary = useMemo(
-    () => getBudgetSummary(expenses, budget, refNow),
-    [expenses, budget, refNow],
+    () => getBudgetSummary(expenses, budget, refNow, currency),
+    [expenses, budget, refNow, currency],
   )
   const hasBudget = summary.budget > 0
 

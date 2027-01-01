@@ -157,10 +157,10 @@ export const syncApi = {
     requireApi()
     const res = await api.get<{
       data: {
-        expenses: (Expense & { deletedAt?: string })[]
+        expenses: (Expense & { deletedAt?: string; thousandths?: number })[]
         categories: (Category & { deletedAt?: string })[]
-        budgets: Budget[]
-        recurringRules?: (RecurringRule & { deletedAt?: string })[]
+        budgets: (Budget & { thousandths?: number })[]
+        recurringRules?: (RecurringRule & { deletedAt?: string; thousandths?: number })[]
         /** Missing from an older server. */
         settings?: { currency: string } | null
         serverTime: string

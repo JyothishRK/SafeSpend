@@ -5,7 +5,8 @@ import { Input } from '@/atoms/input'
 import { Label } from '@/atoms/label'
 import { Sheet, SheetContent } from '@/atoms/sheet'
 import { localMonthKey, monthKey, monthLabel } from '@/shared/lib/dates'
-import { amountProblem, currencySymbol, formatMoney, toMajorString, toMinor } from '@/shared/lib/money'
+import { floorAmount } from '@/shared/lib/amount'
+import { amountProblem, currencySymbol, formatMoney, hasThreeDecimals, toMajorString, toMinor } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { cn } from '@/shared/lib/cn'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
@@ -29,14 +30,14 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
 
   useEffect(() => {
     if (open) {
-      setValue(current ? toMajorString(current.amount) : '')
+      setValue(current ? toMajorString(current.amount, currency) : '')
       setTouched(false)
     }
-  }, [open, current])
+  }, [open, current, currency])
 
-  const minor = toMinor(value)
+  const minor = toMinor(value, currency)
   const problem = amountProblem(minor)
-  const perDay = minor > 0 ? Math.floor(minor / getDaysInMonth(new Date())) : 0
+  const perDay = minor > 0 ? floorAmount(minor / getDaysInMonth(new Date()), currency) : 0
 
   const history = Object.values(budgets)
     .filter((b) => b.month !== currentMonth)
@@ -73,7 +74,8 @@ export function BudgetSheet({ open, onOpenChange }: BudgetSheetProps) {
               <Input
                 id="budget"
                 type="number"
-                inputMode="numeric"
+                inputMode={hasThreeDecimals(currency) ? 'decimal' : 'numeric'}
+                step={hasThreeDecimals(currency) ? '0.001' : '1'}
                 min="1"
                 value={value}
                 onChange={(e) => setValue(e.target.value)}

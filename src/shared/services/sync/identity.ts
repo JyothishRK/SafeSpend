@@ -32,6 +32,12 @@ export function startAsGuest(confirmLoss: (unsaved: number) => boolean): boolean
 /** Whether `prepareForAccount` wiped the ledger, kept it, or the caller cancelled the attach. */
 export type PrepareForAccountResult = 'wiped' | 'kept' | 'cancelled'
 
+/** The question for `startAsGuest`, asked the same way wherever a guest can start. */
+export const confirmUnsavedLoss = (unsaved: number) =>
+  window.confirm(
+    `${unsaved} ${unsaved === 1 ? 'change' : 'changes'} from the last account on this device were not saved online yet. Continue as a guest and delete them?`,
+  )
+
 /**
  * Call immediately *before* `setSession`. The wipe this performs is the same
  * one `startAsGuest` asks about first — unsynced local data is just as lost
