@@ -66,7 +66,15 @@ export async function sendMorningDigests() {
     if (!budget) return
     const spentMonth = totalOf(expenses)
     const spentToday = totalOf(expenses.filter((e) => e.occurredAt >= todayStart))
-    const summary = budgetSummary(exact(budget), spentMonth, spentToday, new Date(`${today}T12:00:00`), settings.user.currency)
+    const hasHistory = expenses.some((e) => e.occurredAt < todayStart)
+    const summary = budgetSummary(
+      budget && exact(budget),
+      spentMonth,
+      spentToday,
+      new Date(`${today}T12:00:00`),
+      settings.user.currency,
+      hasHistory,
+    )
     const safeToday = safeLeftToday(
       exact(budget),
       spentMonth,
@@ -80,7 +88,9 @@ export async function sendMorningDigests() {
     const body =
       summary.status === 'over'
         ? `You're over budget by ${money(-summary.remainingBudget)}. Time for a no-spend day.`
-        : `Safe to spend today: ${money(safeToday)}. Savings so far: ${money(summary.savings)}.`
+        : summary.hasHistory
+          ? `Safe to spend today: ${money(safeToday)}. Savings so far: ${money(summary.savings)}.`
+          : `Safe to spend today: ${money(safeToday)}.`
 
     const sent = await sendPush(subscription, {
       title: 'Good morning — SafeSpend',

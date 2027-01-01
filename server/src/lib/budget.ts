@@ -48,6 +48,12 @@ export interface BudgetSummary {
   utilization: number
   projectedSpend: number
   status: 'no-budget' | 'under' | 'warning' | 'over'
+  /**
+   * Whether there's at least one expense from a day before today. Every day
+   * with no expenses otherwise counts as a zero-spend day in `savings`,
+   * which looks like real savings for a brand new budget with no history.
+   */
+  hasHistory: boolean
 }
 
 export function budgetSummary(
@@ -56,6 +62,7 @@ export function budgetSummary(
   spentToday: number,
   now: Date,
   currency = '',
+  hasHistory = true,
 ): BudgetSummary {
   const b = budget ?? 0
   const remainingBudget = tidy(b - spentMonth)
@@ -82,5 +89,6 @@ export function budgetSummary(
     utilization,
     projectedSpend,
     status,
+    hasHistory,
   }
 }

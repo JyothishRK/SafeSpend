@@ -3,8 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { DEFAULT_CATEGORIES, FALLBACK_CATEGORY_ID } from '@/constants/categories'
+import { floorToWholeUnit, getBudgetSummary } from '@/shared/lib/budget'
+import { monthKey } from '@/shared/lib/dates'
+import { formatMoney } from '@/shared/lib/money'
 import { useDataStore } from '@/shared/stores/useDataStore'
 import { useSettingsStore } from '@/shared/stores/useSettingsStore'
+import { useToastStore } from '@/shared/stores/useToastStore'
 import { useUiStore } from '@/shared/stores/useUiStore'
 import { ExpenseFormSheet } from './ExpenseFormSheet'
 
@@ -96,6 +100,25 @@ describe('ExpenseFormSheet', () => {
     expect(expenses[0]?.title).toBe('Lunch')
     expect(expenses[0]?.categoryId).toBe(DEFAULT_CATEGORIES[0]!.id)
     expect(useUiStore.getState().expenseSheet.open).toBe(false)
+  })
+
+  it('the save toast quotes the same safe-to-spend-today figure the dashboard shows, not the static daily limit', async () => {
+    const month = monthKey(new Date())
+    useDataStore.setState({ budgets: { [month]: { month, amount: 100000, updatedAt: '' } } })
+    const user = userEvent.setup()
+    useUiStore.setState({ expenseSheet: { open: true } })
+    renderSheet()
+
+    await fillMinimalValidExpense(user, '50')
+    await user.click(screen.getByRole('button', { name: 'Add expense' }))
+
+    const summary = getBudgetSummary(useDataStore.getState().expenses, 100000, new Date())
+    const safeLeft = floorToWholeUnit(summary.safeLeftToday)
+    const toasts = useToastStore.getState().toasts
+    const last = toasts[toasts.length - 1]
+    expect(last?.message).toBe(`Saved — ${formatMoney(safeLeft, 'INR')} still safe to spend today`)
+    // Not the old, static-daily-limit wording this bug produced.
+    expect(last?.message).not.toMatch(/of .* today$/)
   })
 
   it('regression: recurring toggle creates a rule AND links recurringRuleId back onto the founding expense', async () => {

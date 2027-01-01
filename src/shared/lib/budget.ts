@@ -1,6 +1,11 @@
 import { getDaysInMonth } from 'date-fns'
 import { floorAmount, tidy } from '@/shared/lib/amount'
-import { isExpenseInMonth, isExpenseOn, remainingDaysInMonth } from '@/shared/lib/dates'
+import {
+  isExpenseBeforeDay,
+  isExpenseInMonth,
+  isExpenseOn,
+  remainingDaysInMonth,
+} from '@/shared/lib/dates'
 import type { Expense } from '@/types'
 
 export type BudgetStatus = 'no-budget' | 'under' | 'warning' | 'over'
@@ -40,6 +45,14 @@ export interface BudgetSummary {
   /** amount over budget, when spent > budget */
   overspent: number
   status: BudgetStatus
+  /**
+   * Whether there's at least one expense from a day before today. `savings`
+   * and anything derived from it (pace/projections) count every day with no
+   * expenses as a zero-spend day, which looks like real savings for a brand
+   * new budget that simply has no history yet — screens should hide those
+   * figures while this is false.
+   */
+  hasHistory: boolean
 }
 
 /**
@@ -67,6 +80,7 @@ export function getBudgetSummary(
   const spentCompletedDays = tidy(spentMonth - spentToday)
   const savings = tidy(dailyLimit * completedDays - spentCompletedDays)
   const safeToday = b > 0 ? Math.max(0, floorAmount((b - spentCompletedDays) / remainingDays, currency)) : 0
+  const hasHistory = monthExpenses.some((e) => isExpenseBeforeDay(e.occurredAt, now))
 
   const utilization = b > 0 ? spentMonth / b : 0
   const elapsedDays = now.getDate()
@@ -93,5 +107,18 @@ export function getBudgetSummary(
     projectedSavings: Math.max(0, b - projectedSpend),
     overspent: Math.max(0, -remainingBudget),
     status,
+    hasHistory,
   }
+}
+
+/**
+ * Rounds an amount down to a whole major unit — the unit a screen rounds to
+ * when showing safe-to-spend figures. Amounts are always counted in
+ * hundredths of the main unit regardless of currency (see amount.ts), so
+ * 100 is a whole unit for every currency. Flooring (never rounding to
+ * nearest) means a displayed amount never overstates what is actually safe
+ * to spend.
+ */
+export function floorToWholeUnit(amount: number): number {
+  return Math.floor(amount / 100) * 100
 }

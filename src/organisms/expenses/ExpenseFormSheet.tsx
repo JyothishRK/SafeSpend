@@ -16,7 +16,7 @@ import { Switch } from '@/atoms/switch'
 import { Textarea } from '@/atoms/textarea'
 import { ManageRecurringSheet } from './ManageRecurringSheet'
 import { defaultPaymentMethod, PAYMENT_METHODS } from '@/constants/payments'
-import { getBudgetSummary } from '@/shared/lib/budget'
+import { floorToWholeUnit, getBudgetSummary } from '@/shared/lib/budget'
 import { cn } from '@/shared/lib/cn'
 import { monthKey } from '@/shared/lib/dates'
 import { SPRING_SNAPPY } from '@/shared/lib/motion'
@@ -239,10 +239,13 @@ export function ExpenseFormSheet() {
       now,
       currency,
     )
+    const safeLeft = floorToWholeUnit(summary.safeLeftToday)
     toast(
       summary.status === 'over'
         ? `Saved — you're over budget by ${formatMoney(summary.overspent, currency)}`
-        : `Saved — spent ${formatMoney(summary.spentToday, currency)} of ${formatMoney(summary.dailyLimit, currency)} today`,
+        : safeLeft >= 0
+          ? `Saved — ${formatMoney(safeLeft, currency)} still safe to spend today`
+          : "Saved — today's allowance is used up",
       summary.status === 'over' ? 'error' : 'success',
     )
   }
